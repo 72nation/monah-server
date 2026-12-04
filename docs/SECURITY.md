@@ -57,8 +57,10 @@ are included only when you choose them, and only as hashes. Logs never contain k
 
 - Releases, the wiki and download stats run in GitHub Actions with the built-in `GITHUB_TOKEN`; no personal tokens
   are stored in the repository.
-- The **Maintenance** workflow uses an OpenAI API key stored only as the repository secret `OPENAI_API_KEY`:
-  - Codex runs in a sandbox (`:read-only` for reviews and issues, `:workspace` for fixes) without the GitHub token;
+- The **Maintenance** workflow uses Claude Code (repository secret `CLAUDE_CODE_OAUTH_TOKEN`, a Claude subscription
+  token) or OpenAI Codex (secret `OPENAI_API_KEY`):
+  - Claude gets a read-only GitHub token and a fixed tool list (read, search, edit files; no `git commit` or `push`);
+    Codex runs in a sandbox (`:read-only` for reviews and issues, `:workspace` for fixes) without the GitHub token;
   - a separate job opens a pull request from its patch;
   - it never pushes to `main` or merges;
   - issue and pull request text is passed to it as data, and its replies never ask for keys.

@@ -66,7 +66,17 @@ public sealed class ServerManager : IDisposable
         var s = ConfigStore.Current.Server;
         LastError = null;
         if (!File.Exists(s.LlamaServerPath)) { Fail($"llama-server was not found at {s.LlamaServerPath}"); return; }
-        if (!File.Exists(s.PresetPath)) { Fail($"The model list was not found at {s.PresetPath}"); return; }
+        if (!File.Exists(s.PresetPath))
+        {
+            // First start: an empty model list, so the router runs and models added later load on demand.
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(s.PresetPath)!);
+                new PresetStore(s.PresetPath).Save();
+                AppLog.Info("server", $"Created an empty model list at {s.PresetPath}");
+            }
+            catch (Exception ex) { Fail($"The model list was not found at {s.PresetPath} and could not be created: {ex.Message}"); return; }
+        }
 
         _stopping = false;
         InternalKey = Secrets.NewInternalKey();

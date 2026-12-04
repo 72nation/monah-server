@@ -72,6 +72,7 @@ First public release, by Andre Ross · 72Nation LLC.
   - ffmpeg, for the managed copy;
   - updates install only while idle.
 - Config upgrades from earlier builds automatically (config version 3).
+- On first start the app creates an empty model list, so the server runs before any model is added.
 
 ### Project
 - Open source under the MIT License, with the docs also published as a GitHub wiki.

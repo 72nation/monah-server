@@ -1,0 +1,168 @@
+# Automatic releases. On every push to main:
+#   1. plan    : the commits since the last tag decide the next MAJOR.FEATURES.FIXES version
+#                (feat -> FEATURES, fix/perf/security -> FIXES, "!" or BREAKING CHANGE -> MAJOR; docs/chore/ci -> none)
+#   2. build   : the version is applied, the app and the installer are built on Windows
+#   3. test    : the installer is tested on clean Windows Server 2022 and 2025 runners (test-release.yml)
+#   4. publish : only if the tests pass: version commit + tag vX.Y.Z + GitHub release with Setup.exe and .sha256
+# Installed apps pick the release up through Help -> Updates (they verify the .sha256 before installing).
+# Run it by hand (Actions -> Release -> Run workflow) to force a patch, minor or major release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan version
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.plan.outputs.release }}
+      version: ${{ steps.plan.outputs.version }}
+      bump: ${{ steps.plan.outputs.bump }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version check
+        run: python tools/version.py check
+      - id: plan
+        name: Plan
+        run: |
+          python tools/version.py plan --bump "${{ inputs.bump || 'auto' }}" | tee plan.json
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          p = json.load(open('plan.json'))
+          print(f"### Version plan\n\n| | |\n|---|---|\n| Last release | {p['last_tag'] or 'none'} |\n| Bump | {p['bump'] or 'none'} |\n| Next | **{p['next']}** |\n| Release | {'yes' if p['release'] else 'no (no feat/fix commits)'} |\n\n{p['notes']}")
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan
+          path: plan.json
+
+  build:
+    name: Build installer
+    needs: plan
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/download-artifact@v4
+        with:
+          name: plan
+      - name: Apply version ${{ needs.plan.outputs.version }}
+        if: needs.plan.outputs.release == 'true'
+        shell: pwsh
+        run: |
+          python -c "import json; open('notes.md','w',encoding='utf-8').write(json.load(open('plan.json'))['notes'])"
+          python tools/version.py apply ${{ needs.plan.outputs.version }} --notes-file notes.md
+          python tools/version.py check
+      - name: Build app and installer
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: release/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: needs.plan.outputs.release == 'true'
+        with:
+          name: version-files
+          path: |
+            src/MonahServer/MonahServer.csproj
+            installer/MonahServer.iss
+            docs/CHANGELOG.md
+
+  test:
+    name: Test installer
+    needs: [plan, build]
+    uses: ./.github/workflows/test-release.yml
+    with:
+      artifact: setup
+
+  publish:
+    name: Publish release
+    needs: [plan, build, test]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: version-files
+          path: vf
+      - name: Commit version and tag
+        run: |
+          cp vf/src/MonahServer/MonahServer.csproj src/MonahServer/MonahServer.csproj
+          cp vf/installer/MonahServer.iss installer/MonahServer.iss
+          cp vf/docs/CHANGELOG.md docs/CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "chore(release): v$VERSION [skip ci]"
+            git push origin HEAD:main
+          fi
+          git tag -a "v$VERSION" -m "Monah Server $VERSION"
+          git push origin "v$VERSION"
+      - name: GitHub release
+        run: |
+          cd release
+          sha256sum -c "MonahServer-$VERSION-Setup.exe.sha256"
+          {
+            echo "## Download"
+            echo
+            echo "**[MonahServer-$VERSION-Setup.exe](https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/MonahServer-$VERSION-Setup.exe)** for Windows 10 (19041+) and 11, x64."
+            echo "The installer detects your GPU and installs the matching llama.cpp build, the CUDA runtime, ffmpeg and the Visual C++ runtime."
+            echo "Already installed? The app updates itself (Help → Updates)."
+            echo
+            echo "SHA-256: \`$(cut -d' ' -f1 "MonahServer-$VERSION-Setup.exe.sha256")\`"
+            echo
+            python3 ../tools/version.py notes "$VERSION" 2>/dev/null || true
+          } > ../body.md
+          cd ..
+          gh release create "v$VERSION" release/MonahServer-$VERSION-Setup.exe release/MonahServer-$VERSION-Setup.exe.sha256 \
+            --title "Monah Server $VERSION" --notes-file body.md --verify-tag --latest
+      - name: Summary
+        run: echo "Released [v$VERSION](https://github.com/${GITHUB_REPOSITORY}/releases/tag/v$VERSION)" >> "$GITHUB_STEP_SUMMARY"

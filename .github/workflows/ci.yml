@@ -1,0 +1,55 @@
+# CI for branches and pull requests: commit messages, version consistency and a Windows build.
+# Pushes to main are handled by release.yml (which runs the same checks, then releases).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Commits and version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version is MAJOR.FEATURES.FIXES and consistent
+        run: python tools/version.py check
+      - name: Commit messages follow Conventional Commits
+        run: |
+          base="${{ github.event.pull_request.base.sha || '' }}"
+          [ -z "$base" ] && base="$(git merge-base origin/main HEAD 2>/dev/null || git rev-list --max-parents=0 HEAD)"
+          fail=0
+          for sha in $(git rev-list --no-merges "$base"..HEAD); do
+            git log -1 --format=%B "$sha" | python tools/version.py lint-msg - || { echo "::error::Commit $sha"; fail=1; }
+          done
+          exit $fail
+      - name: What would be released
+        run: python tools/version.py plan
+
+  build:
+    name: Build (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Release x64
+        shell: pwsh
+        run: |
+          dotnet build src/MonahServer -c Release -p:Platform=x64 -nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }

@@ -1,0 +1,42 @@
+# Publishes docs/ (and README.md, AGENTS.md) to the GitHub wiki whenever they change on main.
+name: Wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'README.md', 'AGENTS.md', 'tools/wiki-sync.py']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sync to the wiki
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki
+          python tools/wiki-sync.py wiki
+          cd wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki is up to date"; exit 0; fi
+          git commit -m "docs: sync wiki from ${GITHUB_SHA::7}"
+          git push

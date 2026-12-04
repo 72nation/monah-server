@@ -1,0 +1,7 @@
+#!/bin/sh
+# Monah Server: before pushing, the version must be valid and consistent, and the app must build.
+root="$(git rev-parse --show-toplevel)"
+python "$root/tools/version.py" check || exit 1
+if [ "$MONAH_SKIP_BUILD" != "1" ]; then
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/tools/build.ps1" || { echo "pre-push: build failed (set MONAH_SKIP_BUILD=1 to skip)"; exit 1; }
+fi

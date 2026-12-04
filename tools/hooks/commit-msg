@@ -1,0 +1,3 @@
+#!/bin/sh
+# Monah Server: commit messages must follow Conventional Commits (they decide the next version).
+exec python "$(git rev-parse --show-toplevel)/tools/version.py" lint-msg "$1"

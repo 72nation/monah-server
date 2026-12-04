@@ -1,0 +1,190 @@
+using System.Diagnostics;
+using System.Text;
+using MonahServer.Core;
+
+namespace MonahServer.Services;
+
+public enum ServerState { Stopped, Starting, Running, Stopping, Crashed }
+
+/// <summary>
+/// Starts and supervises llama-server in router mode on a loopback port.
+/// Only the gateway talks to it, with a random internal key that changes on every start.
+/// </summary>
+public sealed class ServerManager : IDisposable
+{
+    readonly JobObject _job = new();
+    Process? _proc;
+    bool _stopping;
+    readonly List<DateTime> _restarts = new();
+    CancellationTokenSource? _healthCts;
+
+    public ServerState State { get; private set; } = ServerState.Stopped;
+    public DateTime? StartedAt { get; private set; }
+    public string? LastError { get; private set; }
+    public int? Pid => _proc is { HasExited: false } p ? p.Id : null;
+    public string InternalKey { get; private set; } = "";
+    public string InternalBase => $"http://127.0.0.1:{ConfigStore.Current.Server.InternalPort}";
+    public string LastCommandLine { get; private set; } = "";
+
+    public event Action? StateChanged;
+
+    static string KeyFile => Path.Combine(Paths.ConfigDir, "internal.key");
+
+    void SetState(ServerState s)
+    {
+        if (State == s) return;
+        var old = State;
+        State = s;
+        AppLog.Info("server", $"State: {old} → {s}");
+        StateChanged?.Invoke();
+        if (s == ServerState.Running) Notifier.Event("server.started", "Server running", "The model server is up and accepting requests.");
+        if (s == ServerState.Stopped && old != ServerState.Starting) Notifier.Event("server.stopped", "Server stopped", "The model server was stopped.");
+        if (s == ServerState.Crashed) Notifier.Event("server.crashed", "Server crashed", LastError ?? "llama-server exited unexpectedly.");
+    }
+
+    string BuildArgs()
+    {
+        var s = ConfigStore.Current.Server;
+        var sb = new StringBuilder();
+        sb.Append($"--models-preset \"{s.PresetPath}\" ");
+        sb.Append($"--models-max {Math.Max(1, s.ModelsMax)} ");
+        if (s.IdleUnloadSeconds > 0) sb.Append($"--sleep-idle-seconds {s.IdleUnloadSeconds} ");
+        if (s.ModelsMemoryMarginMiB > 0) sb.Append($"--models-memory-margin {s.ModelsMemoryMarginMiB} ");
+        if (!s.Autoload) sb.Append("--no-models-autoload ");
+        if (s.EnableMetrics) sb.Append("--metrics ");
+        sb.Append($"--host 127.0.0.1 --port {s.InternalPort} ");
+        sb.Append($"--api-key-file \"{KeyFile}\" ");
+        sb.Append("--log-colors off ");
+        sb.Append($"--log-verbosity {Math.Clamp(s.LogVerbosity, 0, 4)} ");
+        if (!string.IsNullOrWhiteSpace(s.ExtraArgs)) sb.Append(s.ExtraArgs.Trim());
+        return sb.ToString().Trim();
+    }
+
+    public void Start()
+    {
+        if (_proc is { HasExited: false }) return;
+        var s = ConfigStore.Current.Server;
+        LastError = null;
+        if (!File.Exists(s.LlamaServerPath)) { Fail($"llama-server was not found at {s.LlamaServerPath}"); return; }
+        if (!File.Exists(s.PresetPath)) { Fail($"The model list was not found at {s.PresetPath}"); return; }
+
+        _stopping = false;
+        InternalKey = Secrets.NewInternalKey();
+        File.WriteAllText(KeyFile, InternalKey);
+        var args = BuildArgs();
+        LastCommandLine = $"\"{s.LlamaServerPath}\" {args}";
+        AppLog.Info("server", "Starting: llama-server " + args);
+
+        var psi = new ProcessStartInfo(s.LlamaServerPath, args)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(s.LlamaServerPath)!,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        try
+        {
+            var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            p.OutputDataReceived += (_, e) => { if (e.Data != null) OnLine(e.Data); };
+            p.ErrorDataReceived += (_, e) => { if (e.Data != null) OnLine(e.Data); };
+            p.Exited += OnExited;
+            p.Start();
+            _job.Assign(p.Handle);
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            _proc = p;
+            StartedAt = DateTime.Now;
+            SetState(ServerState.Starting);
+            _healthCts?.Cancel();
+            _healthCts = new CancellationTokenSource();
+            _ = WaitHealthyAsync(_healthCts.Token);
+        }
+        catch (Exception ex) { Fail("llama-server could not start: " + ex.Message); }
+    }
+
+    void Fail(string msg)
+    {
+        LastError = msg;
+        AppLog.Error("server", msg);
+        SetState(ServerState.Crashed);
+    }
+
+    /// <summary>Watches llama-server output for model events worth a notification.</summary>
+    void OnLine(string line)
+    {
+        AppLog.Server(line);
+        if (line.Contains("failed to load model", StringComparison.OrdinalIgnoreCase) || line.Contains("exited with status", StringComparison.OrdinalIgnoreCase) && !_stopping)
+            Notifier.Event("model.failed", "Model failed", line.Length > 180 ? line[..180] : line);
+    }
+
+    async Task WaitHealthyAsync(CancellationToken ct)
+    {
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(3) };
+        for (int i = 0; i < 180 && !ct.IsCancellationRequested; i++)
+        {
+            try
+            {
+                var r = await http.GetAsync($"{InternalBase}/health", ct);
+                if (r.IsSuccessStatusCode)
+                {
+                    if (State == ServerState.Starting) SetState(ServerState.Running);
+                    return;
+                }
+            }
+            catch { }
+            try { await Task.Delay(1000, ct); } catch { return; }
+        }
+    }
+
+    void OnExited(object? sender, EventArgs e)
+    {
+        int code = -1;
+        try { code = _proc?.ExitCode ?? -1; } catch { }
+        AppLog.Info("server", $"llama-server exited (code {code})");
+        StartedAt = null;
+        if (_stopping) { SetState(ServerState.Stopped); return; }
+        LastError = $"llama-server exited unexpectedly (code {code})";
+        SetState(ServerState.Crashed);
+
+        var cfg = ConfigStore.Current;
+        if (!cfg.General.AutoRestartServer) return;
+        _restarts.RemoveAll(t => t < DateTime.Now.AddMinutes(-10));
+        if (_restarts.Count >= cfg.Server.RestartLimitPer10Min)
+        {
+            AppLog.Error("server", $"{_restarts.Count} crashes in 10 minutes; automatic restart is paused. Check the log.");
+            return;
+        }
+        _restarts.Add(DateTime.Now);
+        AppLog.Warn("server", "Restarting in 5 s…");
+        Task.Delay(5000).ContinueWith(_ => { if (!_stopping) Start(); });
+    }
+
+    public async Task StopAsync()
+    {
+        _stopping = true;
+        _healthCts?.Cancel();
+        var p = _proc;
+        if (p == null || p.HasExited) { SetState(ServerState.Stopped); return; }
+        SetState(ServerState.Stopping);
+        try { p.Kill(entireProcessTree: true); } catch { }
+        await Task.Run(() => p.WaitForExit(15000));
+        SetState(ServerState.Stopped);
+    }
+
+    public async Task RestartAsync()
+    {
+        await StopAsync();
+        await Task.Delay(1200);
+        Start();
+    }
+
+    public void Dispose()
+    {
+        _stopping = true;
+        try { if (_proc is { HasExited: false }) _proc.Kill(true); } catch { }
+        _job.Dispose();
+    }
+}

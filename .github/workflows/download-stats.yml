@@ -1,0 +1,72 @@
+# Records release download counts every day on the "stats" branch:
+#   stats/downloads.csv  one row per day and asset (date, tag, asset, downloads)
+#   stats/README.md      totals, per-version table and the daily trend
+# Open https://github.com/<owner>/<repo>/tree/stats/stats to follow downloads. Run it by hand at any time.
+name: Download stats
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check out the stats branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin stats >/dev/null; then
+            git fetch origin stats && git worktree add st origin/stats && (cd st && git checkout -B stats)
+          else
+            git worktree add --detach st && (cd st && git checkout --orphan stats && git rm -rfq . )
+          fi
+      - name: Record
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --paginate > releases.json
+          gh api "repos/${GITHUB_REPOSITORY}" > repo.json
+          python3 - <<'EOF'
+          import csv, datetime, json, os
+          rel = json.load(open('releases.json')); repo = json.load(open('repo.json'))
+          today = datetime.date.today().isoformat()
+          os.makedirs('st/stats', exist_ok=True)
+          path = 'st/stats/downloads.csv'
+          rows = list(csv.DictReader(open(path))) if os.path.exists(path) else []
+          rows = [r for r in rows if r['date'] != today]
+          for r in rel:
+              for a in r.get('assets', []):
+                  if a['name'].endswith('.exe'):
+                      rows.append({'date': today, 'tag': r['tag_name'], 'asset': a['name'], 'downloads': a['download_count']})
+          with open(path, 'w', newline='') as f:
+              w = csv.DictWriter(f, fieldnames=['date', 'tag', 'asset', 'downloads']); w.writeheader(); w.writerows(rows)
+          by_day = {}
+          for r in rows: by_day[r['date']] = by_day.get(r['date'], 0) + int(r['downloads'])
+          days = sorted(by_day)
+          now = [r for r in rows if r['date'] == today]
+          total = sum(int(r['downloads']) for r in now)
+          lines = [f"# Monah Server downloads", "", f"Updated {today} (UTC). Stars: {repo['stargazers_count']} · Forks: {repo['forks_count']} · Watchers: {repo['subscribers_count']}", "",
+                   f"**Total installer downloads: {total}**", "", "| Version | Downloads |", "|---|---|"]
+          lines += [f"| {r['tag']} | {r['downloads']} |" for r in now]
+          lines += ["", "## Daily (cumulative / new)", "", "| Date | Total | New |", "|---|---|---|"]
+          prev = 0
+          for d in days:
+              lines.append(f"| {d} | {by_day[d]} | {by_day[d] - prev if prev else '—'} |"); prev = by_day[d]
+          open('st/stats/README.md', 'w').write('\n'.join(lines) + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s: s.write('\n'.join(lines[:12]) + '\n')
+          EOF
+      - name: Commit
+        run: |
+          cd st
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "chore(stats): downloads $(date -u +%F)"
+          git push origin stats

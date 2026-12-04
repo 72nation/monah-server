@@ -352,6 +352,13 @@ public static class ResourceManager
             if (IsLoaded(u.Id)) return;
             var need = NeedFor(u);
             await MakeRoomAsync(need, u.Id, Cfg.FreeComfyForModels, u.Id, ct);
+            // A sleeping model (llama-server --sleep-idle-seconds) wakes on its next request, and /models/load does not
+            // wake it: waiting here for "loaded" would hold that very request back until it times out.
+            if (Models.FirstOrDefault(m => m.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase))?.Status is "sleeping")
+            {
+                Note("load", Loc.F("res.loading", u.Id, Fmt.MiB(need), u.Measured ? Loc.T("res.measured") : Loc.T("res.estimated")));
+                return;
+            }
             var before = await FreeMiBAsync();
             Note("load", Loc.F("res.loading", u.Id, Fmt.MiB(need), u.Measured ? Loc.T("res.measured") : Loc.T("res.estimated")));
             var (ok, msg) = await App.Current.Router.LoadAsync(u.Id);

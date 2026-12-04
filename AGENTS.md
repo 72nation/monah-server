@@ -135,7 +135,14 @@ powershell -File tools\downloads.ps1     # release download counts from GitHub
 - After a release the workflow has pushed a commit to `main`: `git pull` before your next commit.
 - Other workflows: `ci.yml` (branches and pull requests), `wiki.yml` (docs → GitHub wiki through
   `tools/wiki-sync.py`; edit `docs/`, never the wiki), `download-stats.yml` (daily download counts on the `stats`
-  branch).
+  branch), and `maintenance.yml` (OpenAI Codex, needs the `OPENAI_API_KEY` secret: pull request reviews, first
+  replies to new issues, fix pull requests for failed CI or Release runs on `main`, and a weekly health check. It
+  only opens pull requests on `maintenance/*` branches and never pushes to `main`). Without that secret, a failed run
+  on `main` opens a `ci-failure` issue with the logs instead: reply `@codex fix this` and the ChatGPT Codex connector
+  (ChatGPT plan, no API key) opens a fix pull request. Codex also reviews pull requests when Code Review is on for this
+  repository in ChatGPT.
+- Merge maintenance pull requests with **Rebase and merge** so the commits keep their author (Andre Ross).
+- Never add AI co-author or session trailers to commits, pull requests or release notes.
 - Local hooks (`tools/setup-dev.ps1`): `commit-msg` checks the message format; `pre-push` runs
   `tools/version.py check` and a Release build (`MONAH_SKIP_BUILD=1` skips the build).
 - Credits and links come from `Core/Branding.cs` (Andre Ross · 72Nation LLC). The app icon (`Assets\monah.ico`) is not

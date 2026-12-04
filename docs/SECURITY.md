@@ -53,6 +53,17 @@ are included only when you choose them, and only as hashes. Logs never contain k
   - it is restored automatically if the new build does not start.
 - **ffmpeg** comes from gyan.dev release builds. Only a copy Monah Server installed is ever replaced.
 
+## Repository automation
+
+- Releases, the wiki and download stats run in GitHub Actions with the built-in `GITHUB_TOKEN`; no personal tokens
+  are stored in the repository.
+- The **Maintenance** workflow uses an OpenAI API key stored only as the repository secret `OPENAI_API_KEY`:
+  - Codex runs in a sandbox (`:read-only` for reviews and issues, `:workspace` for fixes) without the GitHub token;
+  - a separate job opens a pull request from its patch;
+  - it never pushes to `main` or merges;
+  - issue and pull request text is passed to it as data, and its replies never ask for keys.
+- Pull requests from forks get no secrets, so they are not reviewed automatically.
+
 ## Agents
 
 Configuring an agent writes into that agent's config file. A backup goes to `agents\backups` first. Nothing else in

@@ -3,6 +3,11 @@
 Monah Server follows [semantic versioning](https://semver.org). The version is set once, in
 `src/MonahServer/MonahServer.csproj` (`<Version>`); the app, the installer and the update check read it from there.
 
+## 1.0.1 (2026-12-04)
+
+### Fixes
+- Wake sleeping models on request instead of waiting for them to load ([c7af74c](https://github.com/72nation/monah-server/commit/c7af74c3d4ef6f0e804938dbef68cf4e50b567d8))
+
 ## 1.0.0 (2026-12-04)
 
 First public release, by Andre Ross · 72Nation LLC.

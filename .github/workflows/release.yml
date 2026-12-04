@@ -138,8 +138,8 @@ jobs:
           cp vf/src/MonahServer/MonahServer.csproj src/MonahServer/MonahServer.csproj
           cp vf/installer/MonahServer.iss installer/MonahServer.iss
           cp vf/docs/CHANGELOG.md docs/CHANGELOG.md
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Andre Ross"
+          git config user.email "139791898+ross-sec@users.noreply.github.com"
           if ! git diff --quiet; then
             git commit -am "chore(release): v$VERSION [skip ci]"
           fi

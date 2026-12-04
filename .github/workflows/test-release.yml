@@ -31,11 +31,7 @@ jobs:
         include:
           - { os: windows-2022, variant: standard }
           - { os: windows-2025, variant: standard }
-          # Microsoft Store variant: nothing is downloaded during setup; the app installs llama.cpp on first start.
-          # It depends on the GitHub API from a shared runner IP (rate limits), so it reports but does not block.
-          - { os: windows-2025, variant: store }
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.variant == 'store' }}
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

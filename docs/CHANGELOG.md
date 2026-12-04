@@ -62,9 +62,7 @@ First public release, by Andre Ross · 72Nation LLC.
   - downloads the matching llama.cpp build (CUDA 13.5, CUDA 12.4, Vulkan or CPU), the CUDA runtime, ffmpeg and the
     Visual C++ runtime, with progress;
   - can install ComfyUI Desktop.
-- **Microsoft Store build** (`MonahServer-<ver>-Store-Setup.exe`): downloads nothing during setup and bundles the
-  Visual C++ runtime; the app installs llama.cpp and ffmpeg itself on first start (it now installs missing
-  components, not only updates).
+- The app installs missing components (llama.cpp, ffmpeg) itself, not only updates them.
 - **winget:** `winget install 72Nation.MonahServer`.
 - **Auto-updates** (Help → Updates):
   - app releases from GitHub, with SHA-256 check and silent install;

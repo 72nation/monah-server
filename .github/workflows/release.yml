@@ -89,7 +89,7 @@ jobs:
       - name: Build app and installer
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1 -Store
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem release
       - uses: actions/upload-artifact@v4
@@ -155,15 +155,13 @@ jobs:
       - name: GitHub release
         run: |
           cd release
-          sha256sum -c "MonahServer-$VERSION-Setup.exe.sha256" "MonahServer-$VERSION-Store-Setup.exe.sha256"
+          sha256sum -c "MonahServer-$VERSION-Setup.exe.sha256"
           {
             echo "## Download"
             echo
             echo "**[MonahServer-$VERSION-Setup.exe](https://github.com/${GITHUB_REPOSITORY}/releases/download/v$VERSION/MonahServer-$VERSION-Setup.exe)** for Windows 10 (19041+) and 11, x64."
             echo "The installer detects your GPU and installs the matching llama.cpp build, the CUDA runtime, ffmpeg and the Visual C++ runtime."
             echo "Already installed? The app updates itself (Help → Updates)."
-            echo
-            echo "\`MonahServer-$VERSION-Store-Setup.exe\` is the Microsoft Store build: it downloads nothing during setup, and the app installs llama.cpp and ffmpeg on first start. Use the regular installer above."
             echo
             echo "SHA-256: \`$(cut -d' ' -f1 "MonahServer-$VERSION-Setup.exe.sha256")\`"
             echo
@@ -172,7 +170,6 @@ jobs:
           cd ..
           gh release create "v$VERSION" \
             release/MonahServer-$VERSION-Setup.exe release/MonahServer-$VERSION-Setup.exe.sha256 \
-            release/MonahServer-$VERSION-Store-Setup.exe release/MonahServer-$VERSION-Store-Setup.exe.sha256 \
             --title "Monah Server $VERSION" --notes-file body.md --verify-tag --latest
       - name: Summary
         run: echo "Released [v$VERSION](https://github.com/${GITHUB_REPOSITORY}/releases/tag/v$VERSION)" >> "$GITHUB_STEP_SUMMARY"

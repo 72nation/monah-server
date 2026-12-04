@@ -21,6 +21,9 @@ $ProgressPreference = 'SilentlyContinue'
 $Data = Join-Path $env:USERPROFILE 'MonahServer'
 $ConfigFile = Join-Path $Data 'config\monah.json'
 $Ua = @{ 'User-Agent' = 'MonahServer-Setup/1.0.0'; 'Accept' = 'application/vnd.github+json' }
+# CI runners share IPs and hit the anonymous API limit (403): authenticate when a token is in the environment.
+$ghToken = if ($env:GH_TOKEN) { $env:GH_TOKEN } else { $env:GITHUB_TOKEN }
+if ($ghToken) { $Ua['Authorization'] = "Bearer $ghToken" }
 
 function Write-Log([string]$m) { Add-Content -Path $Log -Value ("{0:HH:mm:ss} {1}" -f (Get-Date), $m) -Encoding utf8 }
 

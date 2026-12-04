@@ -89,7 +89,7 @@ jobs:
       - name: Build app and installer
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/release.ps1 -Store
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem release
       - uses: actions/upload-artifact@v4
@@ -142,14 +142,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet; then
             git commit -am "chore(release): v$VERSION [skip ci]"
-            git push origin HEAD:main
           fi
+          # The tag marks exactly what was built and tested.
           git tag -a "v$VERSION" -m "Monah Server $VERSION"
           git push origin "v$VERSION"
+          # If main moved on while this ran, merge it so the tag stays in main's history.
+          if ! git push origin HEAD:main; then
+            git fetch origin main
+            git merge --no-edit -m "chore(release): merge v$VERSION into main [skip ci]" origin/main
+            git push origin HEAD:main
+          fi
       - name: GitHub release
         run: |
           cd release
-          sha256sum -c "MonahServer-$VERSION-Setup.exe.sha256"
+          sha256sum -c "MonahServer-$VERSION-Setup.exe.sha256" "MonahServer-$VERSION-Store-Setup.exe.sha256"
           {
             echo "## Download"
             echo
@@ -157,12 +163,35 @@ jobs:
             echo "The installer detects your GPU and installs the matching llama.cpp build, the CUDA runtime, ffmpeg and the Visual C++ runtime."
             echo "Already installed? The app updates itself (Help → Updates)."
             echo
+            echo "\`MonahServer-$VERSION-Store-Setup.exe\` is the Microsoft Store build: it downloads nothing during setup, and the app installs llama.cpp and ffmpeg on first start. Use the regular installer above."
+            echo
             echo "SHA-256: \`$(cut -d' ' -f1 "MonahServer-$VERSION-Setup.exe.sha256")\`"
             echo
             python3 ../tools/version.py notes "$VERSION" 2>/dev/null || true
           } > ../body.md
           cd ..
-          gh release create "v$VERSION" release/MonahServer-$VERSION-Setup.exe release/MonahServer-$VERSION-Setup.exe.sha256 \
+          gh release create "v$VERSION" \
+            release/MonahServer-$VERSION-Setup.exe release/MonahServer-$VERSION-Setup.exe.sha256 \
+            release/MonahServer-$VERSION-Store-Setup.exe release/MonahServer-$VERSION-Store-Setup.exe.sha256 \
             --title "Monah Server $VERSION" --notes-file body.md --verify-tag --latest
       - name: Summary
         run: echo "Released [v$VERSION](https://github.com/${GITHUB_REPOSITORY}/releases/tag/v$VERSION)" >> "$GITHUB_STEP_SUMMARY"
+
+  winget:
+    name: Submit to winget
+    needs: [plan, publish]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+    steps:
+      - name: Update 72Nation.MonahServer in microsoft/winget-pkgs
+        shell: pwsh
+        run: |
+          # WINGET_TOKEN: a classic GitHub token with public_repo scope (wingetcreate forks winget-pkgs and opens the PR).
+          if (-not $env:WINGET_TOKEN) { Write-Host '::notice::WINGET_TOKEN is not set: winget submission skipped'; exit 0 }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe -UseBasicParsing
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$env:VERSION/MonahServer-$env:VERSION-Setup.exe"
+          .\wingetcreate.exe update 72Nation.MonahServer --version $env:VERSION --urls $url --release-notes-url "https://github.com/$env:GITHUB_REPOSITORY/releases/tag/v$env:VERSION" --submit --token $env:WINGET_TOKEN
+          if ($LASTEXITCODE -ne 0) { exit 1 }

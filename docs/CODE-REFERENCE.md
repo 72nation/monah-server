@@ -1299,7 +1299,7 @@ Notification-area icon built directly on Shell_NotifyIcon with a message-only wi
 
 ### UpdateService.cs
 
-`src/MonahServer/Services/UpdateService.cs` · 479 lines
+`src/MonahServer/Services/UpdateService.cs` · 482 lines
 
 #### class `ComponentState`
 

@@ -18,6 +18,7 @@ PAGES = [  # (source, wiki page, sidebar title)
     ('docs/CONFIG.md', 'Configuration', 'Configuration'),
     ('docs/SECURITY.md', 'Security', 'Security'),
     ('docs/TROUBLESHOOTING.md', 'Troubleshooting', 'Troubleshooting'),
+    ('docs/PRIVACY.md', 'Privacy-Policy', 'Privacy policy'),
     ('docs/ARCHITECTURE.md', 'Architecture', 'Architecture'),
     ('docs/DEVELOPMENT.md', 'Development', 'Development'),
     ('docs/CODE-REFERENCE.md', 'Code-Reference', 'Code reference'),
@@ -46,6 +47,9 @@ def rewrite(text, src):
         return f'{REPO}/{kind}/main/{rel}' + ('#' + anchor if anchor else '')
 
     text = IMG.sub(lambda m: f'![{m[1]}]({m[2] if re.match("^[a-z]+:", m[2]) else REPO + "/raw/main/" + os.path.normpath(os.path.join(base, m[2])).replace(chr(92), "/")})', text)
+    text = re.sub(r'(<img\s[^>]*?src=")([^":]+)(")',
+                  lambda m: m[1] + REPO + '/raw/main/' + os.path.normpath(os.path.join(base, m[2])).replace(chr(92), '/') + m[3], text)
+    text = re.sub(r'(<a\s[^>]*?href=")([^":#]+)(")', lambda m: m[1] + target(m[2]) + m[3], text)
     return LINK.sub(lambda m: f'[{m[1]}]({target(m[2])})', text)
 
 

@@ -141,7 +141,8 @@ public static class UpdateService
                 var tag = r.GetProperty("tag_name").GetString() ?? "";
                 if (!Version.TryParse(tag.TrimStart('v', 'V').Split('-')[0], out var v)) continue;
                 var assets = r.GetProperty("assets").EnumerateArray().Select(a => (name: a.GetProperty("name").GetString() ?? "", url: a.GetProperty("browser_download_url").GetString() ?? "")).ToList();
-                var exe = assets.FirstOrDefault(a => a.name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && a.name.Contains("Setup", StringComparison.OrdinalIgnoreCase));
+                // the regular installer, not the Microsoft Store build (MonahServer-x.y.z-Store-Setup.exe)
+                var exe = assets.FirstOrDefault(a => a.name.EndsWith("-Setup.exe", StringComparison.OrdinalIgnoreCase) && !a.name.Contains("-Store-", StringComparison.OrdinalIgnoreCase));
                 if (exe.url == null) continue;
                 c.Latest = v.ToString(3);
                 _appAssetUrl = exe.url;
@@ -281,8 +282,10 @@ public static class UpdateService
     public static async Task AutoInstallAsync()
     {
         if (Cfg.OnlyWhenIdle && !Idle) { AppLog.Debug("updates", "Busy: updates wait for the next check"); return; }
-        if (Cfg.AutoUpdateLlama && C("llama").UpdateAvailable && !Skipped("llama")) await InstallLlamaAsync();
-        if (Cfg.AutoUpdateFfmpeg && C("ffmpeg").UpdateAvailable && !Skipped("ffmpeg")) await InstallFfmpegAsync();
+        // A missing llama.cpp or ffmpeg is installed too: setups without bundled dependencies (the Microsoft Store
+        // build, a manual copy) get them on first start.
+        if (Cfg.AutoUpdateLlama && (C("llama").UpdateAvailable || C("llama").State == "missing") && !Skipped("llama")) await InstallLlamaAsync();
+        if (Cfg.AutoUpdateFfmpeg && (C("ffmpeg").UpdateAvailable || C("ffmpeg").State == "missing") && !Skipped("ffmpeg")) await InstallFfmpegAsync();
         if (Cfg.AutoInstallApp && C("app").UpdateAvailable && !Skipped("app")) await InstallAppAsync();
     }
 

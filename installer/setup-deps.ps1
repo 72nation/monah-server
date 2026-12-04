@@ -109,10 +109,17 @@ function Resolve-Plan {
     Write-Log ("plan: " + (($plan.GetEnumerator() | Where-Object { $_.Key -notlike '*_url' } | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ', '))
 }
 
+# .NET's ZipFile with the two-argument overload: it exists in every PowerShell (5.1 and 7), and unlike Expand-Archive it
+# does not depend on which Microsoft.PowerShell.Archive module PSModulePath happens to load.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+function Expand-Zip([string]$zip, [string]$target) {
+    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $target)
+}
+
 function Expand-Into([string]$zip, [string]$dest) {
     $tmp = "$dest.new"
-    if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
-    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    Expand-Zip $zip $tmp
     return $tmp
 }
 
@@ -134,9 +141,15 @@ function Install-Downloads {
         Write-Log "installing llama.cpp into $dest"
         $tmp = Expand-Into $llamaZip $dest
         $cudart = Join-Path $Dir 'cudart.zip'
-        if (Test-Path $cudart) { Expand-Archive -Path $cudart -DestinationPath $tmp -Force }
         $exe = Get-ChildItem $tmp -Recurse -Filter llama-server.exe | Select-Object -First 1
         if (-not $exe) { throw 'llama-server.exe is missing from the llama.cpp download' }
+        if (Test-Path $cudart) {
+            # the CUDA runtime DLLs go next to llama-server.exe
+            $ct = "$dest.cudart"
+            Expand-Zip $cudart $ct
+            Get-ChildItem $ct -Recurse -Filter *.dll | Copy-Item -Destination $exe.DirectoryName -Force
+            Remove-Item $ct -Recurse -Force
+        }
         if (Test-Path $dest) {
             if (Test-Path "$dest.backup") { Remove-Item "$dest.backup" -Recurse -Force }
             Move-Item $dest "$dest.backup"

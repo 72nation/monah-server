@@ -7,6 +7,9 @@
 #ifndef Stage
   #define Stage "stage\app"
 #endif
+; StoreBuild (iscc /DStoreBuild): the Microsoft Store variant. It downloads nothing during setup (Store rule):
+; the Visual C++ runtime is bundled (installer\redist\vc_redist.x64.exe), and the app installs llama.cpp and
+; ffmpeg itself on first start (Help -> Updates).
 #define AppName "Monah Server"
 #define AppExe "MonahServer.exe"
 #define Company "72Nation LLC"
@@ -19,7 +22,7 @@ AppVerName={#AppName} {#AppVersion}
 AppPublisher={#Company}
 AppPublisherURL=https://72nation.com
 AppSupportURL=mailto:ross@72nation.com
-AppUpdatesURL=https://github.com/ross-sec
+AppUpdatesURL=https://github.com/ross-sec/monah-server/releases
 AppContact=ross@72nation.com
 AppCopyright=© 2026 {#Company}
 VersionInfoVersion={#AppVersion}.0
@@ -34,10 +37,14 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19041
 OutputDir=..\release
+#ifdef StoreBuild
+OutputBaseFilename=MonahServer-{#AppVersion}-Store-Setup
+#else
 OutputBaseFilename=MonahServer-{#AppVersion}-Setup
+#endif
 SetupIconFile=assets\72nation.ico
 UninstallDisplayIcon={app}\{#AppExe}
-UninstallDisplayName={#AppName} {#AppVersion}
+UninstallDisplayName={#AppName}
 WizardStyle=modern
 WizardImageFile=assets\wizard.bmp,assets\wizard@2x.bmp
 WizardSmallImageFile=assets\small.bmp,assets\small@2x.bmp
@@ -108,12 +115,17 @@ he.Credits=‏Monah Server פותח על ידי אנדרה רוס · 72Nation LL
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "autostart"; Description: "{cm:Autostart}"; GroupDescription: "{cm:Extra}"
+#ifndef StoreBuild
 Name: "comfyui"; Description: "{cm:Comfy}"; GroupDescription: "{cm:Extra}"; Flags: unchecked; Check: not ComfyInstalled
+#endif
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "setup-deps.ps1"; DestDir: "{app}\setup"; Flags: ignoreversion
 Source: "setup-deps.ps1"; Flags: dontcopy
+#ifdef StoreBuild
+Source: "redist\vc_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedVc
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Comment: "{cm:Credits}"
@@ -123,9 +135,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "MonahServer"; ValueData: """{app}\{#AppExe}"" --tray"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
+#ifdef StoreBuild
+Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:InstallingVc}"; Check: NeedVc; Flags: waituntilterminated
+#else
 Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:InstallingVc}"; Check: Downloaded('vc_redist.x64.exe'); Flags: waituntilterminated
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup\setup-deps.ps1"" -Mode install -Dir ""{tmp}"" -Log ""{%TEMP}\monah-setup.log"""; StatusMsg: "{cm:InstallingDeps}"; Check: NeedDepsInstall; Flags: runhidden waituntilterminated runasoriginaluser
+#endif
+#ifndef StoreBuild
 Filename: "winget.exe"; Parameters: "install --id Comfy.ComfyUI-Desktop -e --silent --accept-package-agreements --accept-source-agreements"; StatusMsg: "{cm:InstallingComfy}"; Tasks: comfyui; Flags: runhidden waituntilterminated runasoriginaluser
+#endif
 Filename: "https://www.nvidia.com/en-us/drivers/"; Description: "{cm:NoDriverOpen}"; Check: NeedDriver; Flags: postinstall shellexec skipifsilent unchecked
 Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runasoriginaluser
 Filename: "{app}\{#AppExe}"; Check: IsUpdate; Flags: nowait runasoriginaluser
@@ -141,9 +159,25 @@ var
   Resolved: Boolean;
   Got: TStringList;
 
+function IsStore: Boolean;
+begin
+#ifdef StoreBuild
+  Result := True;
+#else
+  Result := False;
+#endif
+end;
+
 function IsUpdate: Boolean;
 begin
-  Result := ExpandConstant('{param:MONAHUPDATE|0}') = '1';
+  Result := (ExpandConstant('{param:MONAHUPDATE|0}') = '1') or IsStore;
+end;
+
+function NeedVc: Boolean;
+var
+  Installed: Cardinal;
+begin
+  Result := not (RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64', 'Installed', Installed) and (Installed = 1));
 end;
 
 function ComfyInstalled: Boolean;

@@ -74,7 +74,7 @@ flags. Monah Server turns it into a server you can manage, share and trust:
 ## Get started
 
 1. **Download** [the latest `MonahServer-<version>-Setup.exe`](https://github.com/ross-sec/monah-server/releases/latest)
-   and run it. You need Windows 10 (19041+) or 11, x64. An NVIDIA GPU with a recent driver gets CUDA; AMD and Intel
+   and run it, or use `winget install 72Nation.MonahServer`. You need Windows 10 (19041+) or 11, x64. An NVIDIA GPU with a recent driver gets CUDA; AMD and Intel
    GPUs get Vulkan; anything else runs on the CPU.
 2. **Add a model:** **Hugging Face** → search (for example `qwen gguf`) → pick a quant → **Download**.
 3. **Create a key:** **API Users** → **New user**. The key is shown once.
@@ -107,6 +107,7 @@ All docs are also in the [wiki](https://github.com/ross-sec/monah-server/wiki).
 | [Configuration](docs/CONFIG.md) | Every setting in `config\monah.json` (generated). |
 | [Security](docs/SECURITY.md) | Keys, secrets, network exposure and a checklist before going online. |
 | [Troubleshooting](docs/TROUBLESHOOTING.md) | Known problems and fixes. |
+| [Privacy policy](docs/PRIVACY.md) | What stays on your PC and when the app goes online (no telemetry). |
 | [Architecture](docs/ARCHITECTURE.md) | How the parts fit together: startup, threads and data files. |
 | [Development](docs/DEVELOPMENT.md) | Build, deploy, test, localize and release. |
 | [Code reference](docs/CODE-REFERENCE.md) | Every file, type and member (generated). |

@@ -24,12 +24,18 @@ permissions:
 
 jobs:
   install:
-    name: Install on ${{ matrix.os }}
+    name: ${{ matrix.variant }} on ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        include:
+          - { os: windows-2022, variant: standard }
+          - { os: windows-2025, variant: standard }
+          # Microsoft Store variant: nothing is downloaded during setup; the app installs llama.cpp on first start.
+          # It depends on the GitHub API from a shared runner IP (rate limits), so it reports but does not block.
+          - { os: windows-2025, variant: store }
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.variant == 'store' }}
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -46,12 +52,14 @@ jobs:
         run: |
           $tag = '${{ github.event.release.tag_name || inputs.tag }}'
           gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Setup.exe*' --dir setup
+          if ('${{ matrix.variant }}' -eq 'store' -and -not (Get-ChildItem setup -Filter '*Store-Setup.exe')) { Write-Host 'No Store installer in this release'; '' > setup/none }
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Verify SHA-256
         shell: pwsh
         run: |
-          $exe = Get-ChildItem setup -Filter '*Setup.exe' | Select-Object -First 1
+          $store = '${{ matrix.variant }}' -eq 'store'
+          $exe = Get-ChildItem setup -Filter '*Setup.exe' | Where-Object { ($_.Name -like '*-Store-Setup.exe') -eq $store } | Select-Object -First 1
           if (-not $exe) { throw 'No Setup.exe' }
           $want = ((Get-Content "$($exe.FullName).sha256" -Raw).Trim() -split '\s+')[0]
           $got = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -70,6 +78,7 @@ jobs:
           Write-Host "Installed: $((Get-Item $app).VersionInfo.ProductVersion)"
 
       - name: Dependencies installed
+        if: matrix.variant == 'standard'
         shell: pwsh
         run: |
           $data = Join-Path $env:USERPROFILE 'MonahServer'
@@ -96,6 +105,17 @@ jobs:
           try { Invoke-WebRequest http://127.0.0.1:8504/v1/models -UseBasicParsing -TimeoutSec 10 | Out-Null; throw '/v1/models answered without an API key' }
           catch { if ($_.Exception.Response.StatusCode.value__ -ne 401) { throw "/v1/models without a key: $($_.Exception.Message)" } }
           Write-Host '/v1/models without a key: 401 (keys enforced)'
+          if ('${{ matrix.variant }}' -eq 'store') {
+            # The Store build installs llama.cpp itself (first update check 90 s after start).
+            $llama = $null
+            for ($i = 0; $i -lt 60 -and -not $llama; $i++) {
+              Start-Sleep 10
+              $llama = Get-ChildItem (Join-Path $env:USERPROFILE 'MonahServer') -Recurse -Filter llama-server.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if (-not $llama) { throw 'The app did not install llama.cpp within 10 minutes' }
+            & $llama.FullName --version
+            Write-Host "The app installed llama.cpp: $($llama.FullName)"
+          }
           $crash = Join-Path $env:USERPROFILE 'MonahServer\logs\crash.log'
           if (Test-Path $crash) { Get-Content $crash; throw 'crash.log was written' }
           Stop-Process -Name MonahServer -Force -ErrorAction SilentlyContinue

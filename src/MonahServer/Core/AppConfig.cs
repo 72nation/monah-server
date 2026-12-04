@@ -389,7 +389,7 @@ public sealed partial class UpdatesConfig
     /// <summary>Install app updates automatically when no request is running (the app restarts by itself).</summary>
     public bool AutoInstallApp { get; set; } = true;
     /// <summary>GitHub repository (owner/name) that publishes Monah Server releases.</summary>
-    public string AppRepo { get; set; } = "ross-sec/monah-server";
+    public string AppRepo { get; set; } = "72nation/monah-server";
     /// <summary>Update llama.cpp automatically to the newest build (backup kept; rolled back if the new build does not start).</summary>
     public bool AutoUpdateLlama { get; set; } = true;
     /// <summary>llama.cpp build to download: auto (by GPU and driver), cuda-13.5, cuda-12.4, vulkan or cpu.</summary>
@@ -515,7 +515,14 @@ public static class ConfigStore
     /// <summary>Upgrades a config written by an older version. Returns true when something changed.</summary>
     static bool Migrate(AppConfig c)
     {
-        if (c.Version >= 3) return false;
+        bool changed = false;
+        // the repository moved to the 72nation organization (GitHub redirects the old path, but follow it properly)
+        if (string.Equals(c.Updates.AppRepo, "ross-sec/monah-server", StringComparison.OrdinalIgnoreCase))
+        {
+            c.Updates.AppRepo = "72nation/monah-server";
+            changed = true;
+        }
+        if (c.Version >= 3) return changed;
         // 1.0.0: speech runs locally by default, and the resource manager (not the router's LRU) decides what stays loaded
         if (c.Integrations.Stt.Provider == "off") c.Integrations.Stt.Provider = "local";
         if (c.Integrations.Tts.Provider == "off") c.Integrations.Tts.Provider = "local";

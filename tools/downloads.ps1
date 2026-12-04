@@ -1,7 +1,7 @@
 # Shows Monah Server's release download counts and repo stats from GitHub (no sign-in needed).
-#   powershell -File tools\downloads.ps1 [-Repo ross-sec/monah-server]
+#   powershell -File tools\downloads.ps1 [-Repo 72nation/monah-server]
 # The daily history is on the "stats" branch (stats/README.md), written by .github/workflows/download-stats.yml.
-param([string]$Repo = 'ross-sec/monah-server')
+param([string]$Repo = '72nation/monah-server')
 $ErrorActionPreference = 'Stop'
 $h = @{ 'User-Agent' = 'MonahServer-downloads'; Accept = 'application/vnd.github+json' }
 $repoInfo = Invoke-RestMethod "https://api.github.com/repos/$Repo" -Headers $h

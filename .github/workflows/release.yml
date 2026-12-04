@@ -105,6 +105,8 @@ jobs:
             src/MonahServer/MonahServer.csproj
             installer/MonahServer.iss
             docs/CHANGELOG.md
+            README.md
+            docs/USER-GUIDE.md
 
   test:
     name: Test installer
@@ -138,6 +140,8 @@ jobs:
           cp vf/src/MonahServer/MonahServer.csproj src/MonahServer/MonahServer.csproj
           cp vf/installer/MonahServer.iss installer/MonahServer.iss
           cp vf/docs/CHANGELOG.md docs/CHANGELOG.md
+          cp vf/README.md README.md
+          cp vf/docs/USER-GUIDE.md docs/USER-GUIDE.md
           git config user.name "Andre Ross"
           git config user.email "139791898+ross-sec@users.noreply.github.com"
           if ! git diff --quiet; then

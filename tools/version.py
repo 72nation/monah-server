@@ -12,7 +12,8 @@ How commits since the last tag decide the next version:
 Commands (run from anywhere in the repo):
   python tools/version.py current               print the csproj version
   python tools/version.py plan [--bump B]       JSON plan: last tag, bump, next version, release yes/no, notes
-  python tools/version.py apply X.Y.Z           write X.Y.Z into the csproj and installer, add a CHANGELOG entry
+  python tools/version.py apply X.Y.Z           write X.Y.Z into the csproj, installer and docs, add a CHANGELOG entry
+  python tools/version.py sync-docs             rewrite the release blocks in README.md and docs/ for the csproj version
   python tools/version.py notes X.Y.Z           print the CHANGELOG section of X.Y.Z (release body)
   python tools/version.py check                 validate format and consistency (CI and the pre-push hook)
   python tools/version.py lint-msg FILE|-       validate one commit message (commit-msg hook)
@@ -28,10 +29,13 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 CSPROJ = os.path.join(ROOT, 'src', 'MonahServer', 'MonahServer.csproj')
 ISS = os.path.join(ROOT, 'installer', 'MonahServer.iss')
 CHANGELOG = os.path.join(ROOT, 'docs', 'CHANGELOG.md')
+# Files with a generated "latest release" block between these markers (kept in step by apply and verified by check)
+RELEASE_DOCS = [os.path.join(ROOT, 'README.md'), os.path.join(ROOT, 'docs', 'USER-GUIDE.md')]
+BLOCK = re.compile(r'(<!-- release:start -->\r?\n).*?(\r?\n<!-- release:end -->)', re.S)
 SEMVER = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$')
 TYPES = ('feat', 'fix', 'perf', 'security', 'revert', 'docs', 'chore', 'ci', 'build', 'test', 'style', 'refactor')
 HEADER = re.compile(r'^(?P<type>[a-z]+)(?:\((?P<scope>[^)]+)\))?(?P<bang>!)?: (?P<subject>\S.*)$')
-REPO_URL = 'https://github.com/' + os.environ.get('GITHUB_REPOSITORY', 'ross-sec/monah-server')
+REPO_URL = 'https://github.com/' + os.environ.get('GITHUB_REPOSITORY', '72nation/monah-server')
 
 
 def read(path):
@@ -174,6 +178,32 @@ def apply(version, notes=''):
         m = re.search(r'^## ', log, re.M)
         log = log[:m.start()] + entry + log[m.start():] if m else log.rstrip() + '\n\n' + entry
         write(CHANGELOG, log, has_bom(CHANGELOG))
+    sync_docs(version)
+
+
+def release_date(version):
+    m = re.search(rf'^## {re.escape(version)} \((\d{{4}}-\d{{2}}-\d{{2}})\)', read(CHANGELOG), re.M)
+    return m.group(1) if m else datetime.date.today().isoformat()
+
+
+def release_block(version):
+    url = f'{REPO_URL}/releases/download/v{version}/MonahServer-{version}-Setup.exe'
+    return (f'**Latest release: [v{version}]({REPO_URL}/releases/tag/v{version})** ({release_date(version)}) · '
+            f'[MonahServer-{version}-Setup.exe]({url}) · `winget install 72Nation.MonahServer` · '
+            f'[changelog]({REPO_URL}/blob/main/docs/CHANGELOG.md)')
+
+
+def sync_docs(version):
+    changed = []
+    for path in RELEASE_DOCS:
+        text = read(path)
+        if not BLOCK.search(text):
+            raise SystemExit(f'{os.path.relpath(path, ROOT)} has no <!-- release:start --> block')
+        new = BLOCK.sub(lambda m: m.group(1) + release_block(version) + m.group(2), text)
+        if new != text:
+            write(path, new, has_bom(path))
+            changed.append(os.path.relpath(path, ROOT))
+    return changed
 
 
 def section(version):
@@ -212,6 +242,12 @@ def check():
             allowed = {fmt((a + 1, 0, 0)), fmt((a, b + 1, 0)), fmt((a, b, c + 1))}
             if v not in allowed:
                 errors.append(f'{v} skips versions after {tag}; the next version is one of {", ".join(sorted(allowed))}')
+        for path in RELEASE_DOCS:
+            m = BLOCK.search(read(path))
+            if not m:
+                errors.append(f'{os.path.relpath(path, ROOT)} has no <!-- release:start --> block')
+            elif release_block(v) not in m.group(0):
+                errors.append(f'{os.path.relpath(path, ROOT)} does not show v{v} (run: python tools/version.py sync-docs)')
     for e in errors:
         print('version check: ' + e, file=sys.stderr)
     if not errors:
@@ -261,6 +297,9 @@ def main(argv):
             notes = read(argv[argv.index('--notes-file') + 1])
         apply(argv[1], notes)
         print(f'version {argv[1]} applied')
+    elif cmd == 'sync-docs':
+        changed = sync_docs(current())
+        print('updated: ' + ', '.join(changed) if changed else 'docs already show ' + current())
     elif cmd == 'notes':
         print(section(argv[1]))
     elif cmd == 'check':

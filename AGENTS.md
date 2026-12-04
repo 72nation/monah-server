@@ -84,6 +84,8 @@ powershell -File tools\downloads.ps1     # release download counts from GitHub
    - `docs/API.md` (gateway);
    - `docs/PAGES.md` and `docs/USER-GUIDE.md` (UI);
    - `docs/CHANGELOG.md`;
+   - never edit the `<!-- release:start -->` blocks in README.md and docs/USER-GUIDE.md: `tools/version.py` writes them
+     (`python tools/version.py check` fails when they don't show the csproj version);
    - then run `python tools/gen-docs.py`.
 8. **Git:** commit only when asked. Never commit `bin/`, `obj/` or anything from `%USERPROFILE%\MonahServer`.
 
@@ -131,7 +133,7 @@ powershell -File tools\downloads.ps1     # release download counts from GitHub
   `test-release.yml` (silent install with dependency downloads, gateway check and uninstall on Windows Server 2022 and
   2025), and only then commits `chore(release): vX.Y.Z`, tags it and publishes the GitHub release with
   `MonahServer-X.Y.Z-Setup.exe` and its `.sha256`. Installed apps update from it (`updates.appRepo`, default
-  `ross-sec/monah-server`); the updater refuses a setup whose hash does not match.
+  `72nation/monah-server`); the updater refuses a setup whose hash does not match.
 - After a release the workflow has pushed a commit to `main`: `git pull` before your next commit.
 - Other workflows: `ci.yml` (branches and pull requests), `wiki.yml` (docs → GitHub wiki through
   `tools/wiki-sync.py`; edit `docs/`, never the wiki), `download-stats.yml` (daily download counts on the `stats`

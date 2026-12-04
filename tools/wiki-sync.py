@@ -10,7 +10,7 @@ import re
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
-REPO = 'https://github.com/' + os.environ.get('GITHUB_REPOSITORY', 'ross-sec/monah-server')
+REPO = 'https://github.com/' + os.environ.get('GITHUB_REPOSITORY', '72nation/monah-server')
 PAGES = [  # (source, wiki page, sidebar title)
     ('docs/USER-GUIDE.md', 'User-Guide', 'User guide'),
     ('docs/PAGES.md', 'App-Pages', 'App pages'),

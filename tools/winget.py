@@ -10,7 +10,7 @@ import sys
 
 ID = '72Nation.MonahServer'
 SCHEMA = '1.10.0'
-REPO = 'https://github.com/ross-sec/monah-server'
+REPO = 'https://github.com/72nation/monah-server'
 HEAD = '# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{schema}.schema.json\n\n'
 
 

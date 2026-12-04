@@ -131,8 +131,11 @@ Releases are automatic. See [AGENTS.md](../AGENTS.md#releases-and-versions) for 
    - plans the version (`python tools/version.py plan` shows the same locally);
    - builds the installer on Windows (`tools\release.ps1`);
    - tests it on clean Windows Server 2022 and 2025 runners (`test-release.yml`);
-   - commits the version and a `docs/CHANGELOG.md` entry made from the commit messages, tags `vX.Y.Z` and publishes
-     the release with `MonahServer-X.Y.Z-Setup.exe` and its `.sha256`.
+   - commits the version (csproj, installer), a `docs/CHANGELOG.md` entry made from the commit messages and the
+     **Latest release** blocks in `README.md` and `docs/USER-GUIDE.md` (between `<!-- release:start -->` and
+     `<!-- release:end -->`; never edit them by hand), tags `vX.Y.Z` and publishes the release with
+     `MonahServer-X.Y.Z-Setup.exe` and its `.sha256`;
+   - submits the new version to winget (needs the `WINGET_TOKEN` secret) and refreshes the wiki.
 4. `git pull` to get the release commit.
 
 To force a release, use **Actions → Release → Run workflow** and pick patch, minor or major. To write the changelog

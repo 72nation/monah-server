@@ -13,10 +13,10 @@ public static class Branding
     public const string Tagline = "One system · One network · One world";
     /// <summary>Company website.</summary>
     public const string Website = "https://72nation.com";
-    /// <summary>Developer's GitHub profile.</summary>
-    public const string GitHub = "https://github.com/ross-sec";
+    /// <summary>The 72Nation organization on GitHub.</summary>
+    public const string GitHub = "https://github.com/72nation";
     /// <summary>Source code repository (also the app update channel by default).</summary>
-    public const string Repository = "https://github.com/ross-sec/monah-server";
+    public const string Repository = "https://github.com/72nation/monah-server";
     /// <summary>Developer's Hugging Face profile.</summary>
     public const string HuggingFace = "https://huggingface.co/ross-dev";
     /// <summary>Support email address.</summary>

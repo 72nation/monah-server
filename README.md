@@ -21,7 +21,7 @@ Add local speech, images and 3D, and connect your coding agents in one click. Ev
 [User guide](docs/USER-GUIDE.md)
 
 <!-- release:start -->
-**Latest release: [v1.0.1](https://github.com/72nation/monah-server/releases/tag/v1.0.1)** (2026-12-04) · [MonahServer-1.0.1-Setup.exe](https://github.com/72nation/monah-server/releases/download/v1.0.1/MonahServer-1.0.1-Setup.exe) · `winget install 72Nation.MonahServer` · [changelog](https://github.com/72nation/monah-server/blob/main/docs/CHANGELOG.md)
+**Latest release: [v1.1.0](https://github.com/72nation/monah-server/releases/tag/v1.1.0)** (2026-12-05) · [MonahServer-1.1.0-Setup.exe](https://github.com/72nation/monah-server/releases/download/v1.1.0/MonahServer-1.1.0-Setup.exe) · `winget install 72Nation.MonahServer` · [changelog](https://github.com/72nation/monah-server/blob/main/docs/CHANGELOG.md)
 <!-- release:end -->
 
 <img src="docs/images/dashboard.png" alt="Monah Server dashboard: server status, endpoints, live CPU, RAM and GPU gauges and charts" width="900">

@@ -3,6 +3,11 @@
 Monah Server follows [semantic versioning](https://semver.org). The version is set once, in
 `src/MonahServer/MonahServer.csproj` (`<Version>`); the app, the installer and the update check read it from there.
 
+## 1.1.0 (2026-12-05)
+
+### Features
+- Model cards, fit check and capability icons; live downloads and update screen ([3dfbdef](https://github.com/72nation/monah-server/commit/3dfbdef2aec370760fa1002babebe2f7a08a6534))
+
 ## 1.0.1 (2026-12-04)
 
 ### Fixes

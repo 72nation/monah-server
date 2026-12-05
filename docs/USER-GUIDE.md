@@ -37,10 +37,12 @@ Until at least one API user exists, nobody can call the server (with **Require a
 
 The title bar shows the app icon, the name and a status pill. The pill has a coloured dot and the model server state: **Running** (green), **Starting…** or **Stopping…** (amber), **Error** (red) or **Stopped** (grey). If the gateway is not listening, `· gateway not listening` is added.
 
-On the right are four buttons:
+On the right are these buttons:
 
 - **Downloads**: a progress bar and percentage for all running Hugging Face downloads, updated live. Click it for
   the list of downloads with their progress, or **Open Hugging Face**.
+- **Updates**: appears only when an update is available (with a dot) or installing (with a live progress bar and
+  percentage). Click it to see the new versions and **Update** or **Skip** each one.
 - **Language**: a menu of available languages (English, עברית).
 - **Theme**: a menu of all themes.
 - **Notifications** (bell): the notification center. A badge shows the number of unread notifications.

@@ -789,6 +789,7 @@
   "tb.noDownloads": "No downloads running.",
   "tb.downloading": "{0} downloading · {1}",
   "tb.openHub": "Open Hugging Face",
+  "tb.updates": "Updates", "tb.updAvailable": "{0} update(s) available", "tb.updInstalling": "Installing {0} · {1}", "tb.openUpdates": "Open Updates",
   "dl.resumed": "Resumed {0} download(s) from the last session.",
   "upd.overlay.title": "Updating Monah Server",
   "upd.overlay.to": "Version {0}",

@@ -789,6 +789,7 @@
   "tb.noDownloads": "אין הורדות פעילות.",
   "tb.downloading": "{0} בהורדה · {1}",
   "tb.openHub": "פתיחת Hugging Face",
+  "tb.updates": "עדכונים", "tb.updAvailable": "{0} עדכונים זמינים", "tb.updInstalling": "מתקין את {0} · {1}", "tb.openUpdates": "פתיחת עדכונים",
   "dl.resumed": "חודשו {0} הורדות מההפעלה הקודמת.",
   "upd.overlay.title": "מעדכן את Monah Server",
   "upd.overlay.to": "גרסה {0}",

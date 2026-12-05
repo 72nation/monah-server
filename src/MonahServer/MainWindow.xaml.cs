@@ -141,7 +141,7 @@ public sealed partial class MainWindow : Window
         themeBtn.Flyout = BuildThemeFlyout();
         var langBtn = Ui.IconBtn("", Loc.T("settings.language"), () => { }, "IcoCyan");
         langBtn.Flyout = BuildLanguageFlyout();
-        var right = Ui.Row(2, BuildDownloadsButton(), langBtn, themeBtn, bellGrid);
+        var right = Ui.Row(2, BuildDownloadsButton(), BuildUpdatesButton(), langBtn, themeBtn, bellGrid);
         right.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(right, 1);
         _titleBar.Children.Add(right);

@@ -5,7 +5,7 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 ## Contents
 
-- **./**: [App.xaml.cs](#app.xamlcs), [MainWindow.Downloads.cs](#mainwindow.downloadscs), [MainWindow.xaml.cs](#mainwindow.xamlcs)
+- **./**: [App.xaml.cs](#app.xamlcs), [MainWindow.Downloads.cs](#mainwindow.downloadscs), [MainWindow.Updates.cs](#mainwindow.updatescs), [MainWindow.xaml.cs](#mainwindow.xamlcs)
 - **Controls/**: [AdaptiveGrid.cs](#adaptivegridcs), [Charts.cs](#chartscs), [Markdown.cs](#markdowncs), [Ui.cs](#uics), [ZoomHost.cs](#zoomhostcs)
 - **Core/**: [AppConfig.cs](#appconfigcs), [AppLog.cs](#applogcs), [Backup.cs](#backupcs), [Branding.cs](#brandingcs), [Fmt.cs](#fmtcs), [JsonNum.cs](#jsonnumcs), [Loc.cs](#loccs), [Net.cs](#netcs), [Notifier.cs](#notifiercs), [Paths.cs](#pathscs), [RedirectionGuard.cs](#redirectionguardcs), [ThemeService.cs](#themeservicecs)
 - **Gateway/**: [GatewayHost.cs](#gatewayhostcs), [UsageDb.cs](#usagedbcs), [UsersStore.cs](#usersstorecs)
@@ -43,11 +43,20 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 ### MainWindow.Downloads.cs
 
-`src/MonahServer/MainWindow.Downloads.cs` · 215 lines
+`src/MonahServer/MainWindow.Downloads.cs` · 204 lines
 
 #### class `MainWindow`
 
 Title bar downloads indicator (live progress and percentage, list in a flyout) and the full-window update screen (blurred backdrop, 72Nation logo, live stage and progress, restarts by itself).
+
+
+### MainWindow.Updates.cs
+
+`src/MonahServer/MainWindow.Updates.cs` · 126 lines
+
+#### class `MainWindow`
+
+Title bar updates indicator: shown while an update of Monah Server, llama.cpp or ffmpeg is available or installing, with live progress and percentage; its flyout lists each update with Update and Skip.
 
 
 ### MainWindow.xaml.cs

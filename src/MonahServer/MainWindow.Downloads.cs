@@ -73,11 +73,10 @@ public sealed partial class MainWindow
     void RefreshDownloadsSummary()
     {
         var active = Active();
-        var app = UpdateService.Components.FirstOrDefault(c => c.Id is "app" or "llama" or "ffmpeg" && c.State == "installing");
+        // model downloads only: updates have their own indicator (MainWindow.Updates.cs)
         long done = active.Sum(d => d.Done), total = active.Sum(d => d.Total);
         double frac = total > 0 ? (double)done / total : 0;
-        if (app != null && active.Count == 0) frac = app.Progress;
-        bool busy = active.Count > 0 || app != null;
+        bool busy = active.Count > 0;
         _dlBar.Visibility = _dlPct.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _dlBar.Value = frac;
         _dlPct.Text = $"{frac * 100:0}%";
@@ -85,7 +84,7 @@ public sealed partial class MainWindow
         if (_dlButton != null)
         {
             var tip = !busy ? Loc.T("tb.noDownloads")
-                : Loc.F("tb.downloading", active.Count + (app != null ? 1 : 0), $"{frac * 100:0}% · {Fmt.Bytes(done)} / {Fmt.Bytes(total)}");
+                : Loc.F("tb.downloading", active.Count, $"{frac * 100:0}% · {Fmt.Bytes(done)} / {Fmt.Bytes(total)}");
             ToolTipService.SetToolTip(_dlButton, Loc.T("tb.downloads") + "\n" + tip);
         }
     }
@@ -105,28 +104,18 @@ public sealed partial class MainWindow
     {
         List<HfDownload> all;
         lock (HuggingFace.Downloads) all = HuggingFace.Downloads.Take(20).ToList();
-        var installing = UpdateService.Components.Where(c => c.State == "installing").ToList();
-        var sig = string.Join("|", all.Select(d => d.Id + d.State)) + "#" + string.Join("|", installing.Select(c => c.Id));
+        var sig = string.Join("|", all.Select(d => d.Id + d.State));
         if (sig == _dlSig)
         {
             // same rows: only the numbers move
             foreach (var d in all)
                 if (_dlRows.TryGetValue(d.Id, out var r)) { r.Bar.Value = d.Fraction; r.Line.Text = LineOf(d); }
-            foreach (var c in installing)
-                if (_dlRows.TryGetValue("upd:" + c.Id, out var r)) { r.Bar.Value = c.Progress; r.Line.Text = $"{c.Progress * 100:0}% · {c.Message}"; }
             return;
         }
         _dlSig = sig;
         _dlRows.Clear();
         _dlList.Children.Clear();
-        foreach (var c in installing)
-        {
-            var ub = new ProgressBar { Maximum = 1, Value = c.Progress };
-            var ul = Ui.Muted($"{c.Progress * 100:0}% · {c.Message}", 12);
-            _dlRows["upd:" + c.Id] = (ub, ul);
-            _dlList.Children.Add(Ui.Col(6, Ui.Row(8, Ui.Icon("\uE895", 14, "IcoBlue"), Ui.Text(c.Name + " " + c.Latest, 13, "AppText", true)), ub, ul));
-        }
-        if (all.Count == 0 && _dlList.Children.Count == 0) { _dlList.Children.Add(Ui.Muted(Loc.T("tb.noDownloads"))); return; }
+        if (all.Count == 0) { _dlList.Children.Add(Ui.Muted(Loc.T("tb.noDownloads"))); return; }
         foreach (var d in all)
         {
             var title = Ui.Text(d.Title, 13, "AppText", true, false);

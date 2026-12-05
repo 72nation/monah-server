@@ -26,6 +26,14 @@ public sealed class SettingsPage : UserControl
         ("defaults", ""), ("notifications", ""), ("huggingface", ""), ("data", ""), ("about", ""),
     };
 
+    /// <summary>Colour of each section's tab and group titles (Ico* brushes).</summary>
+    static readonly Dictionary<string, string> SectionColors = new()
+    {
+        ["general"] = "IcoBlue", ["appearance"] = "IcoPink", ["personalization"] = "IcoViolet", ["network"] = "IcoCyan",
+        ["server"] = "IcoGreen", ["hardware"] = "IcoLime", ["defaults"] = "IcoIndigo", ["notifications"] = "IcoAmber",
+        ["huggingface"] = "IcoOrange", ["data"] = "IcoTeal", ["about"] = "IcoSlate",
+    };
+
     public SettingsPage()
     {
         var (root, body, actions) = Ui.Page(Loc.T("nav.settings"), Loc.T("settings.subtitle"));
@@ -36,7 +44,10 @@ public sealed class SettingsPage : UserControl
         _restart.Message = Loc.T("settings.restartBody");
         _restart.ActionButton = Ui.Btn(Loc.T("settings.applyRestart"), "", async () => { _restart.IsOpen = false; await App.Current.RestartAllAsync(); Notifier.Show(Loc.T("settings.restarted"), "", ToastKind.Success); }, true);
         foreach (var (id, glyph) in Sections)
-            _bar.Items.Add(new SelectorBarItem { Text = Loc.T("settings.s." + id), Tag = id, Icon = new FontIcon { Glyph = glyph } });
+        {
+            var color = SectionColors.GetValueOrDefault(id, "AppAccent");
+            _bar.Items.Add(new SelectorBarItem { Text = Loc.T("settings.s." + id), Tag = id, Foreground = Ui.B(color), Icon = new FontIcon { Glyph = glyph, Foreground = Ui.B(color) } });
+        }
         _bar.SelectionChanged += (_, _) => { if (_bar.SelectedItem?.Tag is string id) { _last = id; Show(id); } };
         var barScroll = new ScrollViewer { Content = _bar, HorizontalScrollMode = ScrollMode.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollMode = ScrollMode.Disabled };
         body.Children.Add(barScroll);
@@ -96,7 +107,9 @@ public sealed class SettingsPage : UserControl
 
     Border Group(string title, params UIElement[] rows)
     {
-        var col = Ui.Col(2, Ui.Label(title));
+        var label = Ui.Label(title);
+        label.Foreground = Ui.B(SectionColors.GetValueOrDefault(_last, "AppAccent"));
+        var col = Ui.Col(2, label);
         for (int i = 0; i < rows.Length; i++)
         {
             if (i > 0) col.Children.Add(Ui.Divider());
@@ -111,7 +124,7 @@ public sealed class SettingsPage : UserControl
     {
         _section.Children.Clear();
         var grid = Ui.Cards(520, 2);
-        grid.EqualRowHeights = false;
+        grid.EqualRowHeights = true;    // cards side by side get the same height
         switch (id)
         {
             case "general": General(grid); break;
@@ -373,7 +386,8 @@ public sealed class SettingsPage : UserControl
             R("hfToken", token, ""),
             new VariableWrap { Spacing = 8, Children = { save, clear } }, status,
             R("hfDir", Path(h.DownloadDir, true, v => h.DownloadDir = v), ""),
-            R("hfQuant", Str(h.PreferredQuant, v => h.PreferredQuant = v, false, "Q4_K_M"), "")));
+            R("hfQuant", Str(h.PreferredQuant, v => h.PreferredQuant = v, false, "Q4_K_M"), ""),
+            R("hfResume", Bool(h.ResumeDownloads, v => h.ResumeDownloads = v), "")));
     }
 
     void Data(AdaptiveGrid g)

@@ -24,11 +24,16 @@ These apply to every page and are referred to below.
 |---|---|
 | Icon and "Monah Server" | Fixed. |
 | Status pill | Dot colour by `ServerManager.State`: green Running, amber Starting/Stopping, red Crashed, grey Stopped. Text = `App.StatusText` (**Running**, **Starting…**, **Stopping…**, **Error**, **Stopped**), plus `· gateway not listening` when `GatewayHost.Running` is false. Updated on `ServerManager.StateChanged`, `GatewayHost.StateChanged` and `ThemeService.Changed`. |
+| **Downloads** button | Download glyph (green while a download runs, teal when idle), a 64 px progress bar and the overall percentage of all running Hugging Face downloads. Tooltip **{n} downloading · {percent}** or **No downloads running.** Click: flyout with one row per download (title, bar, `LineOf` status line) and **Open Hugging Face**. A 500 ms `DispatcherTimer` updates the bar and text in place; flyout rows are rebuilt only when the set of downloads or their states change (`_dlSig`). Source: `MainWindow.Downloads.cs`. |
 | **Language** button | Menu of `Loc.Languages` (English, עברית) as radio items. Click: saves `Appearance.Language`, calls `Loc.Load`. |
 | **Theme** button | Menu of `ThemeService.Themes` as radio items. Click: saves `Appearance.Theme`, calls `ApplyAppearance()`. |
 | **Notifications** (bell) | Opens the notification center flyout. An `InfoBadge` shows `Notifier.Unread`; hidden at 0. Updated on `Notifier.HistoryChanged`. |
 
 | **Minimize**, **Maximize/Restore**, **Close** | Drawn by the app inside `ZoomHost` (`AppWindow.TitleBar` is hidden with `SetBorderAndTitleBar(true, false)`), so they scale with the interface size like the rest of the window. The maximize glyph follows `AppWindow.Changed`. **Close** behaves like Alt+F4 (close to tray or confirm exit). Close turns red on hover. |
+
+Title-bar icons are coloured: downloads green/teal, language cyan, theme pink, bell amber.
+
+**Update overlay** (`BuildUpdateOverlay`, `MainWindow.Downloads.cs`): while `UpdateService.Stage` is not empty, the whole window is covered by an acrylic blur (tint `AppBackground`, 0.55) with a centred 440 px card: the 72Nation crest, **Updating Monah Server**, **Version {0}**, percentage, progress bar, bytes and speed, a progress ring and the stage text (**Downloading the update…**, **Checking the download…**, **Installing. Monah Server restarts by itself in a moment.**, **Restarting…**). On failure it shows **The update failed: {0}** and a **Close** button (`UpdateService.Dismiss`). Updated in place on `UpdateService.Changed`.
 
 Drag regions: `UpdateDragRegions()` marks the title-bar actions and caption buttons as `Passthrough` with `InputNonClientPointerSource`, recomputed on size, zoom and layout changes; the rest of the bar drags the window and double-click maximizes.
 
@@ -259,14 +264,20 @@ Top row AdaptiveGrid 320/4 (detected card spans 2). Each group's option grid Ada
 ### Widgets
 
 - **Search bar card**: search box (**Search models, e.g. qwen gguf, gemma, unsloth…**), sort box (**Most downloaded** (default), **Most liked**, **Recently updated**, **Trending**), busy ring, and the token status line: **No Hugging Face token set: …**, **Signed in to Hugging Face as {name}.** or **The token was refused ({reason}).** (from `HuggingFace.WhoAmIAsync`).
-- **Results** card: one clickable card per repo with name, `author · updated ago`, chips for downloads (↓), likes (♥), **Gated**, and pipeline tag. **Nothing found.** or **Search failed:** with the error.
+- **Capability legend** under the search bar: the coloured icons used on the cards, each with its name (**Vision**, **Audio**, **Video**, **Tools**, **Reasoning**, **MoE**, **MTP**, **Embeddings**, **Reranker**, **Code**, **Gated**).
+- **Results** card (scrolls inside the card, max 980 px): one clickable card per repo with name, `author · updated ago`, chips for downloads (↓), likes (♥) and pipeline tag; then a row of pills: parameter count (e.g. `27B`, `25B-A4B` for MoE active size), trained context (e.g. `256K`) and the fit pill; then a row of capability icons with tooltips. Capabilities come from `ModelCaps.From(HfModel)`: tags, pipeline tag, name patterns and the chat template in the search results. **Nothing found.** or **Search failed:** with the error.
+- **Fit pill** (`ModelFit`): **Fits GPU · {context}** (green), **GPU + RAM · {context}** (amber) or **Too large** (red). The estimate uses the preferred quant's bits per weight, the KV cache per token (from the GGUF header when known) and this PC's GPU memory (× 0.95) and RAM (minus 6 GB). The context shown is the largest that fits, in steps of 1024, up to the model's trained length or the default context in Settings; below 8192 the model is **Too large**. Tooltips explain each level.
 - **Files** card: **Pick a model on the left to see its files.** until a repo is chosen; then **Reading {repo}…**, followed by:
-  - a link to the repo on huggingface.co;
+  - **Hugging Face page** and, when the card names one, **Base model: {repo}** link buttons;
+  - parameter, context and capability pills for the repo (refined with the GGUF header: MoE expert counts, MTP layers, context);
   - **This repo has no GGUF files.** when there are none;
   - options: **Projector (images and video)** (only when the repo has mmproj files; F16 preselected, else the first; **None (text only)**; help **F16 is the usual choice.**), **Model id (optional)** (placeholder **Default: repo name + quant**), **When finished** with **Add to the model list** (checked);
   - **Saving to {folder} · {free} free**;
-  - one row per quant variant: quant name (★ when it contains **Preferred quant**), `quant · size · N parts`, and a **Download** button (accent for the preferred quant, disabled when the variant is larger than the free space).
+  - **Quant** list (preferred quant preselected, ★ marks it) and a fit box for the selected quant: fit pill, `quant · size`, the level's explanation and **Needs about {0} GB: weights {1} GB + KV cache {2} GB at {3} context. This PC: {4} GB GPU memory, {5} GB RAM.** The first file's header is read with HTTP Range requests (8 MB, then 64 MB) to make the estimate exact; until then **Estimate: exact once the file's header is read.** is shown;
+  - **Download** for the selected quant (disabled without enough free space). When the quant is **Too large**, it asks **{0} needs about {1} GB, more than this PC has. Download it anyway?** first;
+  - **All quants and how they fit this PC**: every quant with its fit pill and size, scrolling inside the card (max 300 px). GGUF files under 50 MB (imatrix data, vocab-only files) are not listed;
   - **The repo could not be read:** with the error.
+- **Model card** card: always shown for the selected repo. The README is fetched raw, its front matter removed, and rendered by `Markdown.Render` (headings, lists, code, tables, quotes, bold, inline code and http(s) links; HTML and images dropped). When the card is shorter than 1500 characters, the base model's card follows under **Base model: {0}**. Scrolls inside the card (max 560 px). **This repo has no model card.** when there is none.
 - **Downloads** card: **No downloads yet.**, or per download: title (`repo · quant`), status chip (**Queued**, **Downloading**, **Adding to models**, **Done**, **Failed**, **Cancelled**), a **Cancel** icon button, a progress bar (red on failure) and a text line: **{done} of {total} · {speed} · {eta} left** while downloading, the error on failure, **Added to the models as '{id}'.** or the target folder when done.
 
 ### Actions
@@ -278,15 +289,15 @@ Top row AdaptiveGrid 320/4 (detected card spans 2). Each group's option grid Ada
 | **Download** | `HuggingFace.Enqueue(repo, variant, mmproj, addToList, modelId)`, toast **Download started**. No confirmation. |
 | **Cancel** | Cancels the download's token; state becomes **Cancelled**. No confirmation. |
 
-Download behaviour (`HuggingFace.RunAsync`): target folder `<DownloadDir>\<owner>\<repo>`; fails when free space is below what is still needed + 1 GB; skips files already complete; resumes `.part` files with HTTP Range; retries network errors up to 5 times with growing delays; 401/403 fail with a message about gated repos and the token. When done and **Add to the model list** is on, `ModelFactory.ConfigureDownloadAsync` adds a preset (id = the given id or `<repo name>-<quant>`, made unique) with the model defaults and reloads the router list. Raises `download.done` / `download.failed` events.
+Download behaviour (`HuggingFace.RunAsync`): queued and running downloads are saved to `data\downloads.json`; when **Resume interrupted downloads** is on, `HuggingFace.ResumePending()` restarts them 4 s after startup (toast **Resumed {0} download(s) from the last session.**) and they continue from their `.part` files.  target folder `<DownloadDir>\<owner>\<repo>`; fails when free space is below what is still needed + 1 GB; skips files already complete; resumes `.part` files with HTTP Range; retries network errors up to 5 times with growing delays; 401/403 fail with a message about gated repos and the token. When done and **Add to the model list** is on, `ModelFactory.ConfigureDownloadAsync` adds a preset (id = the given id or `<repo name>-<quant>`, made unique) with the model defaults and reloads the router list. Raises `download.done` / `download.failed` events.
 
 ### Data and updates
 
-`HuggingFace` (static `Downloads` list for the session, `Progress` event), `ConfigStore.Current.HuggingFace` (token, folder, preferred quant), `DriveInfo` for free space. Subscribes to `HuggingFace.Progress` (raised about once a second per download and on state changes); a new download re-renders the list.
+`HuggingFace` (static `Downloads` list for the session, `Progress` event), `ConfigStore.Current.HuggingFace` (token, folder, preferred quant), `DriveInfo` for free space, `Hardware.DetectAsync` for GPU memory and RAM. Subscribes to `HuggingFace.Progress` (raised about once a second per download and on state changes); bars and text lines are updated in place, a status chip is replaced only when its state changes, and a new download re-renders the list.
 
 ### Responsive
 
-Two-column layout AdaptiveGrid 420/2 with `EqualRowHeights` off (results left, files and downloads right; one column when narrow). Results AdaptiveGrid 300/4. Download options AdaptiveGrid 220/3. Header actions wrap under 720 px.
+Two-column layout AdaptiveGrid 420/2 with `EqualRowHeights` off (results left, files, model card and downloads right; one column when narrow). Results AdaptiveGrid 300/4 with equal card heights. Download options AdaptiveGrid 220/3. Header actions wrap under 720 px.
 
 ---
 

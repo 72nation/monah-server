@@ -37,8 +37,10 @@ Until at least one API user exists, nobody can call the server (with **Require a
 
 The title bar shows the app icon, the name and a status pill. The pill has a coloured dot and the model server state: **Running** (green), **Starting…** or **Stopping…** (amber), **Error** (red) or **Stopped** (grey). If the gateway is not listening, `· gateway not listening` is added.
 
-On the right are three buttons:
+On the right are four buttons:
 
+- **Downloads**: a progress bar and percentage for all running Hugging Face downloads, updated live. Click it for
+  the list of downloads with their progress, or **Open Hugging Face**.
 - **Language**: a menu of available languages (English, עברית).
 - **Theme**: a menu of all themes.
 - **Notifications** (bell): the notification center. A badge shows the number of unread notifications.
@@ -108,17 +110,31 @@ Nothing is written to `models.ini` until you save. **Cancel** returns to **Model
 
 1. Go to **Hugging Face** (or **Models** > **Hugging Face**).
 2. Type a search such as `qwen gguf` and press Enter. Change the order with the sort box: **Most downloaded**, **Most liked**, **Recently updated** or **Trending**. On first open the page searches `unsloth GGUF`.
-3. Click a result. The **Files** card lists every quant in the repo with its size and number of parts. Your **Preferred quant** is marked with ★ and its **Download** button is highlighted.
-4. Choose the options above the list:
+   Every result shows its size in parameters, its trained context, whether it fits this PC, and coloured icons for
+   what it can do (vision, audio, video, tools, reasoning, MoE, MTP, embeddings, reranking, code, gated). Hover an
+   icon for its meaning; the legend under the search bar names them all. The fit pill reads:
+   - **Fits GPU · 93K**: runs entirely in GPU memory at full speed, with up to that much context;
+   - **GPU + RAM · 64K**: part of the model goes to system RAM; it works, but slower;
+   - **Too large**: needs more memory than the GPUs and RAM together.
+3. Click a result. The **Files** card shows links to the **Hugging Face page** and the base model, and the
+   **Model card** card shows the repo's description (with the base model's card when the repo's own is short).
+4. Pick a quant in **Quant**. Your **Preferred quant** is marked with ★ and selected first. The box under it says
+   whether that quant fits, at what context, and how much memory it needs for weights and KV cache. The app reads
+   the GGUF file's header from Hugging Face to make this exact. **All quants and how they fit this PC** lists
+   every quant with its fit and size.
+5. Choose the options:
    - **Projector (images and video)**: shown when the repo has `mmproj` files. F16 is selected by default; choose **None (text only)** to skip it.
    - **Model id (optional)**: leave it empty to use the repo name plus the quant.
    - **When finished** > **Add to the model list**: on by default.
-5. Click **Download** next to a quant. The button is disabled when the quant is larger than the free space on the download drive.
+6. Click **Download**. The button is disabled when the quant is larger than the free space on the download drive.
+   When the quant is **Too large**, the app asks before downloading.
 
 Progress appears under **Downloads**: bytes done, total, speed and time left. A download:
 
 - needs the file size plus 1 GB free on the target drive, or it fails at once;
 - resumes from `.part` files if it was interrupted, and retries network errors up to five times;
+- continues by itself when the app starts again after being closed mid-download (**Settings → Hugging Face →
+  Resume interrupted downloads**, on by default);
 - can be stopped with its **Cancel** button;
 - is saved under the **Download folder** in a sub-folder named after the repo.
 
@@ -378,7 +394,7 @@ Under **Dashboard sections**, switch sections of the dashboard off or on: **Serv
 
 ### Hugging Face
 
-Paste a token in **Access token** and click **Save**: it is stored encrypted, and the app checks it with Hugging Face (**Signed in to Hugging Face as …** or **The token was refused**). **Remove token** deletes it. Also **Download folder** and **Preferred quant** (default `Q4_K_M`).
+Paste a token in **Access token** and click **Save**: it is stored encrypted, and the app checks it with Hugging Face (**Signed in to Hugging Face as …** or **The token was refused**). **Remove token** deletes it. Also **Download folder**, **Preferred quant** (default `Q4_K_M`) and **Resume interrupted downloads**.
 
 ### About
 
@@ -435,7 +451,9 @@ runtime with their installed and newest versions.
 
 - Monah Server checks at startup and every **Check every (hours)**. With **Install app updates automatically**, new
   versions from the release feed are downloaded, checked against their SHA-256 and installed while the app is idle;
-  the app restarts by itself.
+  the app restarts by itself. While an app update installs, the window is blurred and a card with the 72Nation
+  logo shows the stage, a live progress bar, the size and the speed. If the download is interrupted, it resumes
+  where it stopped; if the app closes mid-update, it finishes the update at the next start.
 - **Update llama.cpp automatically** installs the newest official build for your GPU (**llama.cpp build**:
   Automatic picks CUDA 13 or 12 by driver, Vulkan for AMD and Intel, CPU otherwise). The server restarts on the new
   build; if it does not start, the previous one is restored.

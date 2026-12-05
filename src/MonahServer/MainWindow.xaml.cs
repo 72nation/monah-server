@@ -34,7 +34,7 @@ public sealed partial class MainWindow : Window
     readonly Ellipse _dot = new() { Width = 8, Height = 8 };
     readonly TextBlock _statusText = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _titleText = new() { Text = "Monah Server", FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-    readonly InfoBadge _badge = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(-10, -8, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+    readonly InfoBadge _badge = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 0), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, IsHitTestVisible = false };
     string _current = "dash";
 
     public static readonly (string Tag, string Key)[] PageList =
@@ -51,6 +51,19 @@ public sealed partial class MainWindow : Window
     static readonly Dictionary<string, string> TaskGlyphs = new()
     {
         ["image"] = "", ["edit"] = "", ["3d"] = "", ["video"] = "", ["audio"] = "",
+    };
+
+    /// <summary>Icon colour of each page (Ico* brushes from ThemeService.IconPalette), so pages are recognisable at a glance.</summary>
+    internal static readonly Dictionary<string, string> NavColors = new()
+    {
+        ["dash"] = "IcoBlue", ["models"] = "IcoViolet", ["hub"] = "IcoAmber", ["users"] = "IcoGreen", ["usage"] = "IcoCyan",
+        ["playground"] = "IcoPink", ["agents"] = "IcoIndigo", ["integrations"] = "IcoTeal", ["logs"] = "IcoSlate", ["settings"] = "IcoSlate",
+        ["workflows"] = "IcoOrange", ["resources"] = "IcoLime", ["help"] = "IcoBlue",
+    };
+
+    static readonly Dictionary<string, string> TaskColors = new()
+    {
+        ["image"] = "IcoPink", ["edit"] = "IcoViolet", ["3d"] = "IcoTeal", ["video"] = "IcoRed", ["audio"] = "IcoCyan",
     };
 
     static readonly Dictionary<string, string> Glyphs = new()
@@ -119,16 +132,16 @@ public sealed partial class MainWindow : Window
         _titleBar.Children.Add(left);
         BuildCaptionButtons();
 
-        var bell = Ui.IconBtn("", Loc.T("notify.center"), () => { });
+        var bell = Ui.IconBtn("", Loc.T("notify.center"), () => { }, "IcoAmber");
         bell.Flyout = BuildNotificationFlyout();
         var bellGrid = new Grid();
         bellGrid.Children.Add(bell);
         bellGrid.Children.Add(_badge);
-        var themeBtn = Ui.IconBtn("", Loc.T("settings.theme"), () => { });
+        var themeBtn = Ui.IconBtn("", Loc.T("settings.theme"), () => { }, "IcoPink");
         themeBtn.Flyout = BuildThemeFlyout();
-        var langBtn = Ui.IconBtn("", Loc.T("settings.language"), () => { });
+        var langBtn = Ui.IconBtn("", Loc.T("settings.language"), () => { }, "IcoCyan");
         langBtn.Flyout = BuildLanguageFlyout();
-        var right = Ui.Row(2, langBtn, themeBtn, bellGrid);
+        var right = Ui.Row(2, BuildDownloadsButton(), langBtn, themeBtn, bellGrid);
         right.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(right, 1);
         _titleBar.Children.Add(right);
@@ -161,6 +174,9 @@ public sealed partial class MainWindow : Window
         root.Children.Add(_nav);
         Grid.SetRowSpan(_toasts, 2);
         root.Children.Add(_toasts);
+        var overlay = BuildUpdateOverlay();
+        Grid.SetRowSpan((FrameworkElement)overlay, 2);
+        root.Children.Add(overlay);
         _zoom.Child = root;
         Root.Children.Add(_zoom);
         AddZoomShortcuts();
@@ -174,14 +190,14 @@ public sealed partial class MainWindow : Window
         _nav.FooterMenuItems.Clear();
         foreach (var (tag, key) in PageList)
         {
-            var item = new NavigationViewItem { Content = Loc.T(key), Tag = tag, Icon = new FontIcon { Glyph = Glyphs[tag] } };
+            var item = new NavigationViewItem { Content = Loc.T(key), Tag = tag, Icon = new FontIcon { Glyph = Glyphs[tag], Foreground = Ui.B(NavColors.GetValueOrDefault(tag, "AppText")) } };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(item, Loc.T(key));
             if (tag == "workflows")
             {
                 // one sub item per task type, so ComfyUI workflows show in the menu by what they make
                 foreach (var t in Pages.WorkflowsPage.Tasks.Skip(1))
                 {
-                    var sub = new NavigationViewItem { Content = Loc.T("wf.task." + t), Tag = "workflows:" + t, Icon = new FontIcon { Glyph = TaskGlyphs[t] } };
+                    var sub = new NavigationViewItem { Content = Loc.T("wf.task." + t), Tag = "workflows:" + t, Icon = new FontIcon { Glyph = TaskGlyphs[t], Foreground = Ui.B(TaskColors.GetValueOrDefault(t, "AppText")) } };
                     Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sub, Loc.T("wf.task." + t));
                     item.MenuItems.Add(sub);
                 }

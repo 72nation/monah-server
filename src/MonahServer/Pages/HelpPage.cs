@@ -129,9 +129,21 @@ public sealed class HelpPage : UserControl
         return Ui.Card(Ui.Col(10, Ui.H2(Loc.T("upd.title")), Ui.Muted(Loc.T("upd.desc"), 13), new VariableWrap { Spacing = 8, Children = { check, installAll } }, _lastCheck, _components));
     }
 
+    string _compSig = "";
+    readonly Dictionary<string, ProgressBar> _compBars = new();
+
     void RenderComponents()
     {
         _lastCheck.Text = Cfg.LastCheck is DateTime t ? Loc.F("upd.lastCheck", Fmt.Ago(t)) : Loc.T("upd.never");
+        var sig = string.Join("|", UpdateService.Components.Select(c => $"{c.Id}:{c.State}:{c.Installed}:{c.Latest}:{c.Location}:{c.Message}:{c.Managed}"));
+        if (sig == _compSig)
+        {
+            foreach (var c in UpdateService.Components)
+                if (_compBars.TryGetValue(c.Id, out var pb)) { pb.Value = c.Progress; pb.IsIndeterminate = c.Progress <= 0; }
+            return;
+        }
+        _compSig = sig;
+        _compBars.Clear();
         _components.Children.Clear();
         foreach (var c in UpdateService.Components)
         {
@@ -150,7 +162,12 @@ public sealed class HelpPage : UserControl
             var col = Ui.Col(4, head, ver);
             if (c.Location.Length > 0) col.Children.Add(Ui.Text(c.Location, 11, "AppTextMuted"));
             if (!string.IsNullOrEmpty(c.Message)) col.Children.Add(Ui.Muted(c.Message, 12));
-            if (c.State == "installing") col.Children.Add(new ProgressBar { Maximum = 1, Value = c.Progress, IsIndeterminate = c.Progress <= 0 });
+            if (c.State == "installing")
+            {
+                var pb = new ProgressBar { Maximum = 1, Value = c.Progress, IsIndeterminate = c.Progress <= 0 };
+                _compBars[c.Id] = pb;
+                col.Children.Add(pb);
+            }
             var act = new VariableWrap { Spacing = 6 };
             string id = c.Id;
             if (c.State is "update" or "missing" && c.Managed)

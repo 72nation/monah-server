@@ -22,10 +22,21 @@ public sealed class PlaygroundPage : UserControl
     readonly TextBox _system = new() { PlaceholderText = Loc.T("play.systemHint"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120 };
     readonly TextBox _input = new() { PlaceholderText = Loc.T("play.inputHint"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 64, MaxHeight = 220 };
     readonly StackPanel _messages = new() { Spacing = 14 };
+
+    /// <summary>Placeholder shown in the empty conversation, centred in the chat area.</summary>
+    static UIElement EmptyState()
+    {
+        var icon = Ui.Icon("", 32, "IcoPink");
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var text = Ui.Muted(Loc.T("play.empty"), 13);
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        text.TextAlignment = TextAlignment.Center;
+        return new StackPanel { Tag = "empty", Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 90, 0, 0), Children = { icon, text } };
+    }
     readonly ScrollViewer _scroll = new();
     readonly TextBlock _stats = Ui.Muted("", 12);
     readonly StackPanel _attachments = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
-    readonly NumberBox _maxTokens = new() { Value = 4096, Minimum = 16, Maximum = 262144, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Width = 130 };
+    readonly NumberBox _maxTokens = new() { Value = 4096, Minimum = 16, Maximum = 262144, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly Button _send, _stop;
     readonly List<JsonObject> _history = new();
     readonly List<(string name, string dataUrl)> _images = new();
@@ -36,7 +47,7 @@ public sealed class PlaygroundPage : UserControl
     public PlaygroundPage(string? model)
     {
         var (root, body, actions) = Ui.Page(Loc.T("nav.playground"), Loc.T("play.subtitle"));
-        actions.Children.Add(Ui.Btn(Loc.T("play.clear"), "", () => { _history.Clear(); _messages.Children.Clear(); _stats.Text = ""; }));
+        actions.Children.Add(Ui.Btn(Loc.T("play.clear"), "", () => { _history.Clear(); _messages.Children.Clear(); _messages.Children.Add(EmptyState()); _stats.Text = ""; }));
         Content = root;
 
         var settings = Ui.Cards(200, 4, 12);
@@ -80,7 +91,7 @@ public sealed class PlaygroundPage : UserControl
             foreach (var p in _app.Presets.Models) _model.Items.Add(p.Name);
             var pick = model ?? _app.LastModels.FirstOrDefault(m => m.Status == "loaded")?.Id ?? _app.Presets.Models.FirstOrDefault()?.Name;
             _model.SelectedItem = pick;
-            if (_messages.Children.Count == 0) _messages.Children.Add(Ui.Muted(Loc.T("play.empty")));
+            if (_messages.Children.Count == 0) _messages.Children.Add(EmptyState());
         };
     }
 
@@ -145,6 +156,7 @@ public sealed class PlaygroundPage : UserControl
         }
         _history.Add(new JsonObject { ["role"] = "user", ["content"] = content });
         var (ub, _, _, _) = Bubble("user", text + (_images.Count > 0 ? $"\n📎 {string.Join(", ", _images.Select(i => i.name))}" : ""));
+        foreach (var ph in _messages.Children.OfType<FrameworkElement>().Where(c => c.Tag as string == "empty").ToList()) _messages.Children.Remove(ph);
         _messages.Children.Add(ub);
         _input.Text = "";
         _images.Clear();

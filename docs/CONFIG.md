@@ -119,6 +119,7 @@ Type `int`.
 | `token` | `Secret` | `new()` | Access token (DPAPI-encrypted), needed for gated models. Set it in Settings → Hugging Face. |
 | `downloadDir` | `string` | `Path.Combine(Paths.DataDir, "models")` | Folder where downloaded GGUF files are saved (one subfolder per repo). |
 | `preferredQuant` | `string` | `"Q4_K_M"` | Quantization highlighted and picked first in file lists. |
+| `resumeDownloads` | `bool` | `true` | Resume model downloads that were cut off (app closed, PC restarted, network lost) when the app starts. |
 
 ## `integrations`: Image, 3D and speech services exposed through the gateway (Integrations page).
 
@@ -169,6 +170,7 @@ Type `int`.
 | `lastCheck` | `DateTime?` | | When updates were last checked. |
 | `skipped` | `List<string>` | `new()` | Versions the user chose to skip (component:version). |
 | `knownLatest` | `Dictionary<string, string>` | `new()` | Newest version of each component found by the last online check (shown at startup before the next check). |
+| `pendingApp` | `string` | `""` | App version whose update was started but not finished; the app resumes it on the next start. |
 
 ## `data`: Retention of logs and usage (Settings → Data and backup).
 

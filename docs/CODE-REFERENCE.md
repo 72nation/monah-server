@@ -5,12 +5,12 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 ## Contents
 
-- **./**: [App.xaml.cs](#app.xamlcs), [MainWindow.xaml.cs](#mainwindow.xamlcs)
-- **Controls/**: [AdaptiveGrid.cs](#adaptivegridcs), [Charts.cs](#chartscs), [Ui.cs](#uics), [ZoomHost.cs](#zoomhostcs)
+- **./**: [App.xaml.cs](#app.xamlcs), [MainWindow.Downloads.cs](#mainwindow.downloadscs), [MainWindow.xaml.cs](#mainwindow.xamlcs)
+- **Controls/**: [AdaptiveGrid.cs](#adaptivegridcs), [Charts.cs](#chartscs), [Markdown.cs](#markdowncs), [Ui.cs](#uics), [ZoomHost.cs](#zoomhostcs)
 - **Core/**: [AppConfig.cs](#appconfigcs), [AppLog.cs](#applogcs), [Backup.cs](#backupcs), [Branding.cs](#brandingcs), [Fmt.cs](#fmtcs), [JsonNum.cs](#jsonnumcs), [Loc.cs](#loccs), [Net.cs](#netcs), [Notifier.cs](#notifiercs), [Paths.cs](#pathscs), [ThemeService.cs](#themeservicecs)
 - **Gateway/**: [GatewayHost.cs](#gatewayhostcs), [UsageDb.cs](#usagedbcs), [UsersStore.cs](#usersstorecs)
 - **Pages/**: [AgentsPage.cs](#agentspagecs), [DashboardPage.cs](#dashboardpagecs), [HelpPage.cs](#helppagecs), [HubPage.cs](#hubpagecs), [IntegrationsPage.cs](#integrationspagecs), [LogsPage.cs](#logspagecs), [ModelEditorPage.cs](#modeleditorpagecs), [ModelsPage.cs](#modelspagecs), [PlaygroundPage.cs](#playgroundpagecs), [ResourcesPage.cs](#resourcespagecs), [SettingsPage.cs](#settingspagecs), [UsagePage.cs](#usagepagecs), [UsersPage.cs](#userspagecs), [WorkflowsPage.cs](#workflowspagecs)
-- **Services/**: [AgentConfigurator.cs](#agentconfiguratorcs), [Autostart.cs](#autostartcs), [GeneratedFiles.cs](#generatedfilescs), [GgufReader.cs](#ggufreadercs), [Hardware.cs](#hardwarecs), [HuggingFace.cs](#huggingfacecs), [Integrations.cs](#integrationscs), [JobObject.cs](#jobobjectcs), [ModelFactory.cs](#modelfactorycs), [ModelOptions.cs](#modeloptionscs), [PresetStore.cs](#presetstorecs), [ResourceManager.cs](#resourcemanagercs), [RouterClient.cs](#routerclientcs), [ServerManager.cs](#servermanagercs), [SystemMonitor.cs](#systemmonitorcs), [TrayIcon.cs](#trayiconcs), [UpdateService.cs](#updateservicecs)
+- **Services/**: [AgentConfigurator.cs](#agentconfiguratorcs), [Autostart.cs](#autostartcs), [GeneratedFiles.cs](#generatedfilescs), [GgufReader.cs](#ggufreadercs), [Hardware.cs](#hardwarecs), [HuggingFace.cs](#huggingfacecs), [Integrations.cs](#integrationscs), [JobObject.cs](#jobobjectcs), [ModelCaps.cs](#modelcapscs), [ModelFactory.cs](#modelfactorycs), [ModelOptions.cs](#modeloptionscs), [PresetStore.cs](#presetstorecs), [ResourceManager.cs](#resourcemanagercs), [RouterClient.cs](#routerclientcs), [ServerManager.cs](#servermanagercs), [SystemMonitor.cs](#systemmonitorcs), [TrayIcon.cs](#trayiconcs), [UpdateService.cs](#updateservicecs)
 - **Services/Comfy/**: [ComfyGraph.cs](#comfygraphcs), [ComfyService.cs](#comfyservicecs)
 - **Services/Speech/**: [Audio.cs](#audiocs), [SpeechCatalog.cs](#speechcatalogcs), [SpeechModelInfo.cs](#speechmodelinfocs), [SpeechService.cs](#speechservicecs)
 
@@ -18,7 +18,7 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 ### App.xaml.cs
 
-`src/MonahServer/App.xaml.cs` · 289 lines
+`src/MonahServer/App.xaml.cs` · 290 lines
 
 #### class `App`
 
@@ -41,15 +41,25 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 - `public static void CopyText(string text)`
 - `public async Task ExitAppAsync(bool force = false)`: Stops the gateway, the server and the services, then exits. Unless `force` is set and General.ConfirmExit is on, the window opens and asks first (tray Exit uses this).
 
+### MainWindow.Downloads.cs
+
+`src/MonahServer/MainWindow.Downloads.cs` · 215 lines
+
+#### class `MainWindow`
+
+Title bar downloads indicator (live progress and percentage, list in a flyout) and the full-window update screen (blurred backdrop, 72Nation logo, live stage and progress, restarts by itself).
+
+
 ### MainWindow.xaml.cs
 
-`src/MonahServer/MainWindow.xaml.cs` · 529 lines
+`src/MonahServer/MainWindow.xaml.cs` · 545 lines
 
 #### class `MainWindow`
 
 Shell: custom title bar (status, notifications, quick theme/language), adaptive NavigationView (left pane → compact → minimal as the window narrows), page host and the side toast stack.
 
 - `public static readonly (string Tag, string Key)[] PageList =`
+- `internal static readonly Dictionary<string, string> NavColors`: Icon colour of each page (Ico* brushes from ThemeService.IconPalette), so pages are recognisable at a glance.
 - `public void ApplyZoom()`: Applies Appearance.UiScale to the whole window (Ctrl + plus / minus / 0 change it too).
 - `public void ApplyAppearance()`
 - `public void Navigate(string tag, bool force = false)`
@@ -134,9 +144,19 @@ Donut chart with a legend (share of tokens per model, endpoint, user...).
 
 - `public void SetData(IEnumerable<(string Label, double Value)> slices, string centerText, Func<double, string>? fmt = null)`
 
+### Markdown.cs
+
+`src/MonahServer/Controls/Markdown.cs` · 152 lines
+
+#### class `Markdown`
+
+Renders the common subset of Markdown used by model cards (headings, paragraphs, lists, code blocks, tables, bold, inline code and links). HTML tags and images are dropped; links open in the browser.
+
+- `public static StackPanel Render(string md, int maxLines = 600)`
+
 ### Ui.cs
 
-`src/MonahServer/Controls/Ui.cs` · 364 lines
+`src/MonahServer/Controls/Ui.cs` · 403 lines
 
 #### class `Ui`
 
@@ -149,21 +169,23 @@ Small UI kit so every page is built the same way: cards, headers, fields, chips,
 - `public static TextBlock Muted(string text, double size = 13)`
 - `public static TextBlock H2(string text)`
 - `public static TextBlock Big(string text, double size = 28)`
-- `public static FontIcon Icon(string glyph, double size = 16, string brush = "AppText")`
+- `public static FontIcon Icon(string glyph, double size = 16, string? brush = null)`: Icon; without a brush it takes the glyph's own colour (see `GlyphColor`).
+- `public static string GlyphColor(string glyph)`: The colour brush of an icon glyph: the same glyph always gets the same colour across the app, so icons are recognisable at a glance.
 - `public static StackPanel Row(double spacing, params UIElement[] items)`
 - `public static StackPanel Col(double spacing, params UIElement[] items)`
 - `public static Grid WrapPanel(double spacing, IEnumerable<UIElement> items)`
 - `public static Border Chip(string text, string fg = "AppAccent", string bg = "AppAccentSoft", string? glyph = null)`
 - `public static Border StatusChip(string status)`
 - `public static Button Btn(string text, string? glyph, Action click, bool accent = false, string? tip = null)`
-- `public static Button IconBtn(string glyph, string tip, Action click)`
+- `public static Button IconBtn(string glyph, string tip, Action click, string? brush = null)`
 - `public static StackPanel Field(string label, FrameworkElement control, string? help = null)`: Label + control + optional help, stretching to the column width.
 - `public static ToggleSwitch Toggle(bool on, Action<bool> changed)`
-- `public static Grid SettingRow(string title, string? desc, FrameworkElement control, string? glyph = null)`: A setting row: title and description on the start side, the control on the end side; stacks on narrow widths.
+- `public const double InputWidth`: A setting row: title and description on the start side, the control on the end side; stacks on narrow widths. Width of number boxes, lists and text boxes in setting rows.
+- `public static Grid SettingRow(string title, string? desc, FrameworkElement control, string? glyph = null)`
 - `public static Border Divider()`
 - `public static (ScrollViewer root, StackPanel body, Panel actions) Page(string title, string subtitle)`: Standard page: header (title, subtitle, actions that wrap below on narrow widths) over scrolling content.
 - `public static AdaptiveGrid Cards(double minItem = 300, int maxCols = 6, double spacing = 16)`
-- `public static (Border card, Action<string, string> set) Stat(string label, string glyph, string brush = "AppAccent")`: Stat tile: label, big value, sub text. Returns setters so callers update in place.
+- `public static (Border card, Action<string, string> set) Stat(string label, string glyph, string? brush = null)`: Stat tile: label, big value, sub text. Returns setters so callers update in place.
 - `public static ContentDialog Dialog(string title, object content, string primary, string? secondary = null, string close = "")`
 - `public static async Task<bool> ConfirmAsync(string title, string message, string yes, bool danger = false)`
 - `public static async Task InfoAsync(string title, string message)`
@@ -198,7 +220,7 @@ Scales its single child like browser zoom: the child is laid out in (available s
 
 ### AppConfig.cs
 
-`src/MonahServer/Core/AppConfig.cs` · 546 lines
+`src/MonahServer/Core/AppConfig.cs` · 557 lines
 
 #### class `AppConfig`
 
@@ -319,6 +341,7 @@ Hugging Face Hub search and downloads.
 - `public Secret Token`: Access token (DPAPI-encrypted), needed for gated models. Set it in Settings → Hugging Face.
 - `public string DownloadDir`: Folder where downloaded GGUF files are saved (one subfolder per repo).
 - `public string PreferredQuant`: Quantization highlighted and picked first in file lists.
+- `public bool ResumeDownloads`: Resume model downloads that were cut off (app closed, PC restarted, network lost) when the app starts.
 #### class `IntegrationsConfig`
 
 Image, 3D and speech services exposed through the gateway (Integrations page).
@@ -422,6 +445,7 @@ Updates of the app and of its components (Settings → Updates, Help page).
 - `public DateTime? LastCheck`: When updates were last checked.
 - `public List<string> Skipped`: Versions the user chose to skip (component:version).
 - `public Dictionary<string, string> KnownLatest`: Newest version of each component found by the last online check (shown at startup before the next check).
+- `public string PendingApp`: App version whose update was started but not finished; the app resumes it on the next start.
 #### class `DataConfig`
 
 Retention of logs and usage (Settings → Data and backup).
@@ -499,7 +523,7 @@ Developer, company and support details shown on the Help page, in the installer 
 - `public const string Company`: Company that publishes the app.
 - `public const string Tagline`: Company tagline.
 - `public const string Website`: Company website.
-- `public const string GitHub`: Developer's GitHub profile.
+- `public const string GitHub`: The 72Nation organization on GitHub.
 - `public const string Repository`: Source code repository (also the app update channel by default).
 - `public const string HuggingFace`: Developer's Hugging Face profile.
 - `public const string SupportEmail`: Support email address.
@@ -631,7 +655,7 @@ DPAPI (current user) protection for secrets stored in the config file.
 
 ### ThemeService.cs
 
-`src/MonahServer/Core/ThemeService.cs` · 180 lines
+`src/MonahServer/Core/ThemeService.cs` · 197 lines
 
 #### record `ThemeDef`
 
@@ -644,6 +668,7 @@ App themes. Every app brush (AppBackground, AppAccent, Chart1…) is a shared So
 - `public static bool SystemIsDark()`
 - `public static ThemeDef Find(string id)`
 - `public static void Apply(string id, FrameworkElement root)`: Applies the theme to the window root and the shared brushes.
+- `public static readonly (string Name, string OnDark, string OnLight)[] IconPalette =`: Icon colours as brushes Ico{Name} and Ico{Name}Soft: (name, on dark themes, on light themes).
 
 ## Gateway/
 
@@ -768,7 +793,7 @@ One-click setup of coding agents (opencode, Codex, pi, Claude Code, Continue) an
 
 ### DashboardPage.cs
 
-`src/MonahServer/Pages/DashboardPage.cs` · 378 lines
+`src/MonahServer/Pages/DashboardPage.cs` · 379 lines
 
 #### class `DashboardPage`
 
@@ -778,7 +803,7 @@ Live overview. Every widget is built once and updated in place each second.
 
 ### HelpPage.cs
 
-`src/MonahServer/Pages/HelpPage.cs` · 267 lines
+`src/MonahServer/Pages/HelpPage.cs` · 284 lines
 
 #### class `HelpPage`
 
@@ -791,11 +816,11 @@ Small fluent helper.
 
 ### HubPage.cs
 
-`src/MonahServer/Pages/HubPage.cs` · 207 lines
+`src/MonahServer/Pages/HubPage.cs` · 453 lines
 
 #### class `HubPage`
 
-Hugging Face: search GGUF repos, pick a quant (+ projector), download with resume, auto-add to models.
+Hugging Face: search GGUF repos with capability icons, see the model card, check the fit on this PC before downloading, pick a quant (+ projector) and download with resume, auto-added to the models.
 
 
 ### IntegrationsPage.cs
@@ -809,7 +834,7 @@ ComfyUI (image, edit and 3D generation), speech-to-text and text-to-speech behin
 
 ### LogsPage.cs
 
-`src/MonahServer/Pages/LogsPage.cs` · 108 lines
+`src/MonahServer/Pages/LogsPage.cs` · 113 lines
 
 #### class `LogsPage`
 
@@ -837,7 +862,7 @@ The model list (models.ini): status, load/unload, edit, duplicate, remove, add f
 
 ### PlaygroundPage.cs
 
-`src/MonahServer/Pages/PlaygroundPage.cs` · 237 lines
+`src/MonahServer/Pages/PlaygroundPage.cs` · 249 lines
 
 #### class `PlaygroundPage`
 
@@ -846,7 +871,7 @@ Chat with any model straight on the router (no API key needed, not counted as us
 
 ### ResourcesPage.cs
 
-`src/MonahServer/Pages/ResourcesPage.cs` · 164 lines
+`src/MonahServer/Pages/ResourcesPage.cs` · 199 lines
 
 #### class `ResourcesPage`
 
@@ -855,7 +880,7 @@ Smart memory management: live VRAM per GPU, every model and workload (llama.cpp,
 
 ### SettingsPage.cs
 
-`src/MonahServer/Pages/SettingsPage.cs` · 471 lines
+`src/MonahServer/Pages/SettingsPage.cs` · 485 lines
 
 #### class `SettingsPage`
 
@@ -864,7 +889,7 @@ Every option in config\monah.json, grouped in sections. Changes are saved immedi
 
 ### UsagePage.cs
 
-`src/MonahServer/Pages/UsagePage.cs` · 185 lines
+`src/MonahServer/Pages/UsagePage.cs` · 186 lines
 
 #### class `UsagePage`
 
@@ -950,7 +975,7 @@ Files produced by generation endpoints when the client asks for response_format 
 
 ### GgufReader.cs
 
-`src/MonahServer/Services/GgufReader.cs` · 107 lines
+`src/MonahServer/Services/GgufReader.cs` · 130 lines
 
 #### record `GgufInfo`
 
@@ -963,10 +988,12 @@ Facts read from a GGUF header, used to fill the model form automatically.
 Minimal GGUF v2/v3 metadata reader (header key/values only, arrays summarized).
 
 - `public static GgufInfo Read(string path)`
+- `public static Dictionary<string, object> ReadMeta(Stream stream)`: Reads the header key/values from a stream that may hold only the start of the file (for example a ranged download). Throws `EndOfStreamException` when the stream ends inside the header.
+- `public static GgufInfo Info(Dictionary<string, object> meta, string path, long fileBytes, bool local = false)`: Builds the summary from header values. `local` also sums the sizes of the other shards next to `path`.
 
 ### Hardware.cs
 
-`src/MonahServer/Services/Hardware.cs` · 75 lines
+`src/MonahServer/Services/Hardware.cs` · 76 lines
 
 #### record `GpuAdapter`
 
@@ -986,7 +1013,7 @@ Hardware detection without extra dependencies: display adapters from the registr
 
 ### HuggingFace.cs
 
-`src/MonahServer/Services/HuggingFace.cs` · 357 lines
+`src/MonahServer/Services/HuggingFace.cs` · 492 lines
 
 #### record `HfModel`
 
@@ -1023,6 +1050,7 @@ A selectable download: one quant (all its shards) of a repo.
 - `public Func<HfFile, string>? UrlOf`: Full URL of a file; null = https://huggingface.co/{Repo}/resolve/main/{path}.
 - `public Func<HfFile, string>? DestOf`: Destination of a file; null = TargetDir + file name.
 - `public Func<HfDownload, Task>? OnDone`: Runs after all files are in place (instead of the GGUF auto-configuration).
+- `public bool Retryable`: True when the last failure was a network or disk error, so the download is resumed on the next start.
 - `public double Fraction`
 - `public TimeSpan? Eta`
 #### class `HuggingFace`
@@ -1036,10 +1064,17 @@ Hugging Face Hub search and resumable GGUF downloads (token from the app config)
 - `public static async Task<(bool ok, string message)> WhoAmIAsync()`
 - `public static readonly (string Id, string[] Pipelines)[] SearchKinds =`: Model types the Hub page can search, with the Hugging Face pipeline tags each one covers.
 - `public static async Task<List<HfModel>> SearchAsync(string query, string sort = "downloads", int limit = 40, string kind = "all")`: Searches GGUF models that this server stack can run (language, vision, omni, embedding and reranker models), optionally of one kind. Speech kinds (stt, tts) search sherpa-onnx models instead.
+- `public static async Task<HfModel?> InfoAsync(string repo)`: One model's listing (same fields as a search result), for a repo opened directly.
+- `public static async Task<string> ModelCardAsync(string repo, CancellationToken ct = default)`: The model card (README.md) of a repo without its YAML front matter; empty when there is none.
+- `public static async Task<GgufInfo?> RemoteHeaderAsync(string repo, HfFile file, long totalBytes, CancellationToken ct = default)`: Reads the GGUF header of a remote file with ranged requests (a few MB, not the whole model), so layers, attention heads, experts and MTP layers are known before downloading.
 - `public static async Task<List<HfFile>> FilesAsync(string repo)`
 - `public static async Task<List<HfFile>> FilesRecursiveAsync(string repo, CancellationToken ct = default)`: Every file of a repo, at any depth (tree API with recursive=true, following pagination).
 - `public static (List<HfVariant> variants, List<HfFile> mmproj) Variants(string repo, List<HfFile> files)`: Groups a repo's model GGUFs by quant (shards together), smallest first. mmproj files are returned separately.
 - `public static HfDownload Enqueue(string repo, HfVariant v, HfFile? mmproj, bool autoConfigure, string? presetName)`
+#### record `SavedDownload`
+
+- `public static event Action? ListChanged`: Raised when a download is added, finishes or fails (the title bar indicator listens).
+- `public static int ResumePending()`: Restarts the model downloads that did not finish in the last session (HuggingFace.ResumeDownloads). Partial files (.part) are continued with Range requests, so nothing already downloaded is fetched again.
 - `public static HfDownload EnqueueFiles(string kind, string title, string repo, List<HfFile> files, string targetDir,`: Queues a download of arbitrary files (ComfyUI models, speech models) with the same progress, resume and retry handling.
 - `public static async Task<long> RemoteSizeAsync(string url, CancellationToken ct = default)`: Size of a file behind a URL (HEAD, following redirects); 0 if unknown.
 - `public static string ModelPathOf(HfDownload d)`
@@ -1073,6 +1108,50 @@ Win32 job object with KILL_ON_JOB_CLOSE: the router and every model instance it 
 
 #### struct `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`
 
+
+### ModelCaps.cs
+
+`src/MonahServer/Services/ModelCaps.cs` · 201 lines
+
+#### record `ModelCaps`
+
+What a model can do and how big it is, from the Hugging Face listing (tags, pipeline, GGUF summary) and, once a quant is picked, from that GGUF's own header. Shown as coloured icons on the Hugging Face page.
+
+- `public long? Params`
+- `public long? ActiveParams`: Parameters active per token for mixture-of-experts models (from the name, e.g. "A3B").
+- `public long? Context`
+- `public string? Architecture`
+- `public bool Vision`
+- `public bool Audio`
+- `public bool Video`
+- `public bool Tools`
+- `public bool Reasoning`
+- `public bool Moe`
+- `public long? Experts`
+- `public long? ExpertsUsed`
+- `public bool Mtp`: Multi-token prediction layers (GGUF {arch}.nextn_predict_layers): llama.cpp can use them for speculative decoding.
+- `public bool Embedding`
+- `public bool Rerank`
+- `public bool Code`
+- `public bool Gated`
+- `public string? License`
+- `public static ModelCaps From(HfModel m)`: Capabilities from a search result.
+- `public ModelCaps With(GgufInfo h)`: Adds what a GGUF header knows for sure (experts, MTP layers, context, parameter count).
+- `public static string ParamLabel(long p)`: "35B", "1.5B", "600M".
+- `public static string CtxLabel(long c)`: "262K", "1M".
+#### enum `FitLevel`
+
+Whether a download will fit this PC: GPU memory, then GPU plus system RAM (layers or experts offloaded).
+
+#### record `FitResult`
+
+#### class `ModelFit`
+
+- `public static double BitsPerWeight(string quant)`
+- `public static long PlannedContext(long? trained)`: The context the app would configure for a new model: the default context, capped at the trained length.
+- `public static double? KvBytesPerToken(GgufInfo h)`: KV cache bytes per token from a GGUF header (f16 cache; hybrid models count only their attention layers).
+- `public static FitResult Check(long weightBytes, long? trainedContext, GgufInfo? header, HardwareInfo hw, long? paramsCount = null, bool estimated = false)`: Checks a download against this PC: `weightBytes` = all GGUF parts plus the projector. Without a header the KV cache is estimated from the parameter count.
+- `public static FitResult? Estimate(ModelCaps caps, HardwareInfo hw)`: Estimated fit of a search result at the preferred quant (no file sizes yet).
 
 ### ModelFactory.cs
 
@@ -1143,7 +1222,7 @@ Reads and writes the router preset INI (models.ini, UTF-8 without BOM). Keeps th
 
 ### ResourceManager.cs
 
-`src/MonahServer/Services/ResourceManager.cs` · 538 lines
+`src/MonahServer/Services/ResourceManager.cs` · 545 lines
 
 #### record `ResourceEvent`
 
@@ -1212,7 +1291,7 @@ Talks to the loopback llama-server router with the internal key.
 
 ### ServerManager.cs
 
-`src/MonahServer/Services/ServerManager.cs` · 190 lines
+`src/MonahServer/Services/ServerManager.cs` · 200 lines
 
 #### enum `ServerState`
 
@@ -1299,7 +1378,7 @@ Notification-area icon built directly on Shell_NotifyIcon with a message-only wi
 
 ### UpdateService.cs
 
-`src/MonahServer/Services/UpdateService.cs` · 482 lines
+`src/MonahServer/Services/UpdateService.cs` · 570 lines
 
 #### class `ComponentState`
 
@@ -1329,9 +1408,11 @@ Keeps Monah Server and its components current: App: GitHub releases of Updates.A
 - `public static async Task<string> LlamaVariantAsync()`: The llama.cpp build variant for this PC: what is installed, else chosen from the GPU and driver.
 - `public static async Task AutoInstallAsync()`: Installs available updates that are set to install automatically (when idle).
 - `public static void Skip(string id)`: Skips the offered version of a component.
+- `public static (long Done, long Total, double Speed) Transfer`: Bytes downloaded and total of the running download (for the update screen).
 - `public static async Task InstallLlamaAsync(CancellationToken ct = default)`: Installs or updates llama.cpp: download, stop the server, swap folders (old one kept as backup), start, roll back on failure.
 - `public static async Task InstallFfmpegAsync(CancellationToken ct = default)`: Installs or updates the managed ffmpeg (gyan.dev release essentials build) and points Model defaults at it.
 - `public static async Task InstallAppAsync(CancellationToken ct = default)`: Downloads the newest app installer, checks its SHA-256 (when published), runs it silently and exits; the installer starts the new version.
+- `public static void Dismiss()`: Clears a failed stage (the update screen's Close button).
 
 ## Services/Comfy/
 

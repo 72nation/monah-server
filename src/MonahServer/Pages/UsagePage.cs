@@ -56,7 +56,8 @@ public sealed class UsagePage : UserControl
         body.Children.Add(charts);
 
         if (_user == null) body.Children.Add(Ui.Card(Ui.Col(10, Ui.Label(Loc.T("usage.perUser")), _table)));
-        body.Children.Add(Ui.Card(Ui.Col(10, Ui.Label(Loc.T("usage.recent")), _recent)));
+        body.Children.Add(Ui.Card(Ui.Col(10, Ui.Label(Loc.T("usage.recent")),
+            new ScrollViewer { Content = _recent, MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 12, 0) })));
 
         _range.SelectionChanged += (_, _) => Load();
         Loaded += (_, _) => Load();

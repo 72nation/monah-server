@@ -66,7 +66,7 @@ public sealed class AgentsPage : UserControl
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            head.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = Ui.B("AppAccentSoft"), Child = Ui.Icon(t.Glyph, 18, "AppAccent") });
+            head.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = Ui.B(Ui.GlyphColor(t.Glyph) + "Soft"), Child = Ui.Icon(t.Glyph, 18) });
             var title = Ui.Col(2, Ui.Text(t.Name, 16, "AppText", true), Ui.Muted(t.Automatic ? Loc.T("agents.auto") : Loc.T("agents.manual"), 12));
             Grid.SetColumn(title, 1);
             head.Children.Add(title);

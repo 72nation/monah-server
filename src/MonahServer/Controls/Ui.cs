@@ -48,7 +48,35 @@ public static class Ui
     public static TextBlock H2(string text) => Text(text, 18, "AppText", true);
     public static TextBlock Big(string text, double size = 28) => new() { Text = text, FontSize = size, FontWeight = FontWeights.SemiBold, Foreground = B("AppText"), TextTrimming = TextTrimming.CharacterEllipsis };
 
-    public static FontIcon Icon(string glyph, double size = 16, string brush = "AppText") => new() { Glyph = glyph, FontSize = size, Foreground = B(brush) };
+    /// <summary>Icon; without a brush it takes the glyph's own colour (see <see cref="GlyphColor"/>).</summary>
+    public static FontIcon Icon(string glyph, double size = 16, string? brush = null) => new() { Glyph = glyph, FontSize = size, Foreground = B(brush ?? GlyphColor(glyph)) };
+
+    /// <summary>Glyphs whose meaning sets the colour: delete and stop are red, add, play and save green, edit orange,
+    /// copy and links blue, refresh cyan, folders amber, settings violet, keys amber, downloads green.</summary>
+    static readonly Dictionary<string, string> SemanticGlyphs = new()
+    {
+        [""] = "IcoRed", [""] = "IcoRed", [""] = "IcoRed", [""] = "IcoRed", [""] = "IcoRed", [""] = "IcoRed", [""] = "IcoRed",
+        [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoGreen",
+        [""] = "IcoOrange", [""] = "IcoOrange", [""] = "IcoOrange",
+        [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoBlue",
+        [""] = "IcoCyan", [""] = "IcoCyan", [""] = "IcoCyan", [""] = "IcoCyan",
+        [""] = "IcoAmber", [""] = "IcoAmber", [""] = "IcoAmber", [""] = "IcoAmber", [""] = "IcoAmber", [""] = "IcoAmber",
+        [""] = "IcoViolet", [""] = "IcoViolet", [""] = "IcoViolet",
+        [""] = "IcoPink", [""] = "IcoPink", [""] = "IcoGreen", [""] = "IcoGreen", [""] = "IcoCyan", [""] = "IcoCyan",
+        [""] = "IcoBlue", [""] = "IcoBlue", [""] = "IcoAmber", [""] = "IcoRed", [""] = "IcoBlue", [""] = "IcoSlate",
+    };
+
+    static readonly string[] GlyphPalette = { "IcoBlue", "IcoViolet", "IcoPink", "IcoOrange", "IcoGreen", "IcoCyan", "IcoAmber", "IcoIndigo", "IcoTeal", "IcoRed", "IcoLime" };
+
+    /// <summary>The colour brush of an icon glyph: the same glyph always gets the same colour across the app, so icons
+    /// are recognisable at a glance.</summary>
+    public static string GlyphColor(string glyph)
+    {
+        if (SemanticGlyphs.TryGetValue(glyph, out var fixedColor)) return fixedColor;
+        int h = 17;
+        foreach (var ch in glyph) h = h * 31 + ch;
+        return GlyphPalette[(int)((uint)h % (uint)GlyphPalette.Length)];
+    }
 
     public static StackPanel Row(double spacing, params UIElement[] items)
     {
@@ -91,7 +119,7 @@ public static class Ui
 
     public static Button Btn(string text, string? glyph, Action click, bool accent = false, string? tip = null)
     {
-        var content = glyph == null ? (object)text : Row(8, new FontIcon { Glyph = glyph, FontSize = 14 }, new TextBlock { Text = text });
+        var content = glyph == null ? (object)text : Row(8, accent ? new FontIcon { Glyph = glyph, FontSize = 14 } : Icon(glyph, 14), new TextBlock { Text = text });
         var b = new Button { Content = content, MinHeight = 34, CornerRadius = new CornerRadius(8) };
         if (accent) b.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         b.Click += (_, _) => click();
@@ -100,9 +128,9 @@ public static class Ui
         return b;
     }
 
-    public static Button IconBtn(string glyph, string tip, Action click)
+    public static Button IconBtn(string glyph, string tip, Action click, string? brush = null)
     {
-        var b = new Button { Content = new FontIcon { Glyph = glyph, FontSize = 14 }, Padding = new Thickness(8), CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
+        var b = new Button { Content = Icon(glyph, 14, brush), Padding = new Thickness(8), VerticalAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(8), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0) };
         b.Click += (_, _) => click();
         ToolTipService.SetToolTip(b, tip);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(b, tip);
@@ -122,25 +150,35 @@ public static class Ui
 
     public static ToggleSwitch Toggle(bool on, Action<bool> changed)
     {
-        var t = new ToggleSwitch { IsOn = on, OnContent = Loc.T("common.on"), OffContent = Loc.T("common.off") };
+        var t = new ToggleSwitch { IsOn = on, OnContent = Loc.T("common.on"), OffContent = Loc.T("common.off"), MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right };
         t.Toggled += (_, _) => changed(t.IsOn);
         return t;
     }
 
     /// <summary>A setting row: title and description on the start side, the control on the end side; stacks on narrow widths.</summary>
+    /// <summary>Width of number boxes, lists and text boxes in setting rows.</summary>
+    public const double InputWidth = 240;
+
     public static Grid SettingRow(string title, string? desc, FrameworkElement control, string? glyph = null)
     {
-        var g = new Grid { ColumnSpacing = 14, Padding = new Thickness(0, 8, 0, 8) };
+        // no column spacing: an icon-less row must start exactly at the card's left edge like the card label
+        var g = new Grid { Padding = new Thickness(0, 8, 0, 8) };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (glyph != null) g.Children.Add(new FontIcon { Glyph = glyph, FontSize = 18, Foreground = B("AppAccent"), VerticalAlignment = VerticalAlignment.Center });
+        if (glyph != null) { var ic = Icon(glyph, 18); ic.VerticalAlignment = VerticalAlignment.Center; ic.Margin = new Thickness(0, 0, 14, 0); g.Children.Add(ic); }
         var t = Col(2, Text(title, 14, "AppText", true));
         if (!string.IsNullOrEmpty(desc)) t.Children.Add(Muted(desc, 12));
+        t.VerticalAlignment = VerticalAlignment.Center;     // a title without description lines up with the control
         Grid.SetColumn(t, 1);
         g.Children.Add(t);
         control.VerticalAlignment = VerticalAlignment.Center;
+        if (control is ToggleSwitch ts) ts.MinWidth = 0;   // the 154 px default leaves a gap at the right edge
+        // inputs share one width, so the right edge of every settings card reads as a single column
+        bool input = control is NumberBox or ComboBox or TextBox or PasswordBox or AutoSuggestBox;
+        if (input && double.IsNaN(control.Width)) control.Width = InputWidth;
         Grid.SetColumn(control, 2);
+        control.Margin = new Thickness(14, 0, 0, 0);
         g.Children.Add(control);
         g.SizeChanged += (_, e) =>
         {
@@ -148,8 +186,9 @@ public static class Ui
             Grid.SetColumn(control, narrow ? 1 : 2);
             Grid.SetRow(control, narrow ? 1 : 0);
             if (narrow && g.RowDefinitions.Count == 0) { g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition()); }
-            control.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            control.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+            control.HorizontalAlignment = narrow ? (input ? HorizontalAlignment.Stretch : HorizontalAlignment.Left) : HorizontalAlignment.Right;
+            if (input) control.Width = narrow ? double.NaN : InputWidth;
+            control.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(14, 0, 0, 0);
         };
         return g;
     }
@@ -194,7 +233,7 @@ public static class Ui
     public static AdaptiveGrid Cards(double minItem = 300, int maxCols = 6, double spacing = 16) => new() { MinItemWidth = minItem, MaxColumns = maxCols, ColumnSpacing = spacing, RowSpacing = spacing };
 
     /// <summary>Stat tile: label, big value, sub text. Returns setters so callers update in place.</summary>
-    public static (Border card, Action<string, string> set) Stat(string label, string glyph, string brush = "AppAccent")
+    public static (Border card, Action<string, string> set) Stat(string label, string glyph, string? brush = null)
     {
         var value = Big("—", 26);
         var sub = Muted("", 12);

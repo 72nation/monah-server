@@ -33,7 +33,12 @@ public sealed class LogsPage : UserControl
         filters.Children.Add(_search);
         filters.Children.Add(_level);
         filters.Children.Add(_source);
-        filters.Children.Add(Ui.Row(12, _follow, _count));
+        var followRow = Ui.Row(12, _follow, _count);
+        followRow.VerticalAlignment = VerticalAlignment.Center;
+        _count.VerticalAlignment = VerticalAlignment.Center;
+        _follow.MinWidth = 0;
+        _search.VerticalAlignment = VerticalAlignment.Center;
+        filters.Children.Add(followRow);
         body.Children.Add(Ui.Card(filters, 12));
         _scroll.Content = _view;
         _view.FlowDirection = FlowDirection.LeftToRight;

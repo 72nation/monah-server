@@ -341,6 +341,7 @@ public sealed class DashboardPage : UserControl
             var mem = new RingGauge { BrushKey = "AppAccent" };
             _gauges.Children.Add(Gauge(u));
             _gauges.Children.Add(Gauge(mem));
+            _gauges.MaxColumns = _gauges.Children.Count;
             _gpuGauges.Add((u, mem));
             var key = keys[k++ % keys.Length];
             _gpuChart.AddSeries($"GPU{g.Index}", key);

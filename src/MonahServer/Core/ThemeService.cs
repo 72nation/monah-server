@@ -110,6 +110,14 @@ public static class ThemeService
         Set(res, "ChartGrid", Fmt.WithAlpha(text, 0x18));
         var series = new[] { accent, accent2, Fmt.Hex(t.Success), Fmt.Hex(t.Warning), Fmt.Hex(t.Danger), Fmt.Hex(t.Info) };
         for (int i = 0; i < series.Length; i++) Set(res, $"Chart{i + 1}", series[i]);
+        // Fixed colour palette for icons (navigation, settings sections, model capabilities): the same colour always means
+        // the same thing in every theme; lighter tones on dark themes, deeper tones on light ones.
+        foreach (var (name, onDark, onLight) in IconPalette)
+        {
+            var c = Fmt.Hex(dark ? onDark : onLight);
+            Set(res, "Ico" + name, c);
+            Set(res, "Ico" + name + "Soft", Fmt.WithAlpha(c, dark ? (byte)0x2E : (byte)0x24));
+        }
         if (res["AppHeroGradient"] is LinearGradientBrush g && g.GradientStops.Count >= 2)
         {
             g.GradientStops[0].Color = accent;
@@ -133,6 +141,15 @@ public static class ThemeService
     }
 
     static double Lum(Color c) => (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+
+    /// <summary>Icon colours as brushes Ico{Name} and Ico{Name}Soft: (name, on dark themes, on light themes).</summary>
+    public static readonly (string Name, string OnDark, string OnLight)[] IconPalette =
+    {
+        ("Blue", "#60A5FA", "#2563EB"), ("Indigo", "#818CF8", "#4F46E5"), ("Violet", "#A78BFA", "#7C3AED"),
+        ("Pink", "#F472B6", "#DB2777"), ("Red", "#F87171", "#DC2626"), ("Orange", "#FB923C", "#EA580C"),
+        ("Amber", "#FBBF24", "#B45309"), ("Lime", "#A3E635", "#4D7C0F"), ("Green", "#34D399", "#059669"),
+        ("Teal", "#2DD4BF", "#0D9488"), ("Cyan", "#22D3EE", "#0891B2"), ("Slate", "#94A3B8", "#475569"),
+    };
 
     static void Set(ResourceDictionary res, string key, Color c)
     {

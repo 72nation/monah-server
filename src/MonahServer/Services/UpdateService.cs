@@ -81,6 +81,30 @@ public static class UpdateService
             try { await CheckAsync(); await AutoInstallAsync(); } catch (Exception ex) { AppLog.Warn("updates", ex.Message); }
         }, null, TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(15));
         _ = Task.Run(ScanLocalAsync);
+        _ = Task.Run(ResumePendingAsync);
+    }
+
+    /// <summary>An app update that was cut off (app closed, PC restarted, network lost) continues by itself a few
+    /// seconds after startup; the partial download is kept, so only the missing part is fetched.</summary>
+    static async Task ResumePendingAsync()
+    {
+        var pending = Cfg.PendingApp;
+        if (pending.Length == 0) { CleanUpdateDir(); return; }
+        if (!Version.TryParse(pending, out var pv) || pv <= Version.Parse(App.Version))
+        {
+            // the update installed: this is the new version
+            Cfg.PendingApp = "";
+            ConfigStore.Save();
+            CleanUpdateDir();
+            Notifier.Show(Loc.F("upd.updatedTo", App.Version), "", ToastKind.Success);
+            return;
+        }
+        await Task.Delay(TimeSpan.FromSeconds(8));
+        AppLog.Info("updates", $"Resuming the interrupted update to {pending}");
+        Notifier.Show(Loc.T("upd.resuming"), pending, ToastKind.Info);
+        await Safe(() => CheckAppAsync(true));
+        if (C("app").UpdateAvailable) await InstallAppAsync();
+        else { Cfg.PendingApp = ""; ConfigStore.Save(); }
     }
 
     /// <summary>Fills in installed versions and states without the network, using the newest versions found by the
@@ -299,24 +323,76 @@ public static class UpdateService
         Changed?.Invoke();
     }
 
+    /// <summary>Folder for update downloads. File names come from the URL, so a download cut off by a restart or a
+    /// network drop continues from its .part file (HTTP Range) instead of starting over.</summary>
+    static string UpdateDir => Path.Combine(Paths.DataDir, "data", "updates");
+
+    /// <summary>Bytes downloaded and total of the running download (for the update screen).</summary>
+    public static (long Done, long Total, double Speed) Transfer { get; private set; }
+
     static async Task<string> DownloadAsync(string url, ComponentState c, double from, double to, CancellationToken ct)
     {
-        var file = Path.Combine(Path.GetTempPath(), "monah-update-" + Guid.NewGuid().ToString("N") + Path.GetExtension(new Uri(url).AbsolutePath));
-        using var r = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-        r.EnsureSuccessStatusCode();
-        long total = r.Content.Headers.ContentLength ?? 0, done = 0;
-        await using var src = await r.Content.ReadAsStreamAsync(ct);
-        await using var dst = File.Create(file);
-        var buf = new byte[1 << 20];
-        int n;
-        var last = DateTime.UtcNow;
-        while ((n = await src.ReadAsync(buf, ct)) > 0)
+        Directory.CreateDirectory(UpdateDir);
+        var name = Path.GetFileName(new Uri(url).AbsolutePath);
+        if (string.IsNullOrEmpty(name)) name = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(url)))[..16];
+        var file = Path.Combine(UpdateDir, name);
+        var part = file + ".part";
+        for (int attempt = 0; ; attempt++)
         {
-            await dst.WriteAsync(buf.AsMemory(0, n), ct);
-            done += n;
-            if (total > 0 && (DateTime.UtcNow - last).TotalMilliseconds > 500) { c.Progress = from + (to - from) * done / total; last = DateTime.UtcNow; Changed?.Invoke(); }
+            long have = File.Exists(part) ? new FileInfo(part).Length : 0;
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                if (have > 0) req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(have, null);
+                using var r = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                if ((int)r.StatusCode == 416) break;      // the .part is already complete
+                r.EnsureSuccessStatusCode();
+                if (have > 0 && r.StatusCode != System.Net.HttpStatusCode.PartialContent) have = 0;
+                long total = (r.Content.Headers.ContentLength ?? 0) + have, done = have;
+                if (have > 0) AppLog.Info("updates", $"Resuming {name} at {Fmt.Bytes(have)}");
+                await using var src = await r.Content.ReadAsStreamAsync(ct);
+                await using var dst = new FileStream(part, have > 0 ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, 1 << 20);
+                var buf = new byte[1 << 20];
+                int n;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                long lastBytes = done;
+                var last = sw.Elapsed;
+                while ((n = await src.ReadAsync(buf, ct)) > 0)
+                {
+                    await dst.WriteAsync(buf.AsMemory(0, n), ct);
+                    done += n;
+                    if ((sw.Elapsed - last).TotalMilliseconds > 250)
+                    {
+                        Transfer = (done, total, (done - lastBytes) / (sw.Elapsed - last).TotalSeconds);
+                        lastBytes = done;
+                        last = sw.Elapsed;
+                        if (total > 0) c.Progress = from + (to - from) * done / total;
+                        Changed?.Invoke();
+                    }
+                }
+                Transfer = (done, total, 0);
+                break;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException && !ct.IsCancellationRequested && attempt < 6)
+            {
+                AppLog.Warn("updates", $"{name}: {ex.Message}; retrying");
+                await Task.Delay(3000 * (attempt + 1), ct);
+            }
         }
+        File.Move(part, file, true);
         return file;
+    }
+
+    /// <summary>Removes finished update downloads (kept only while an update is pending).</summary>
+    static void CleanUpdateDir(string? keep = null)
+    {
+        try
+        {
+            if (!Directory.Exists(UpdateDir)) return;
+            foreach (var f in Directory.GetFiles(UpdateDir))
+                if (keep == null || !f.StartsWith(keep, StringComparison.OrdinalIgnoreCase)) File.Delete(f);
+        }
+        catch { }
     }
 
     /// <summary>Installs or updates llama.cpp: download, stop the server, swap folders (old one kept as backup), start, roll back on failure.</summary>
@@ -447,8 +523,11 @@ public static class UpdateService
         var c = C("app");
         try
         {
-            c.State = "installing"; c.Message = Loc.F("upd.downloading", c.Latest); Changed?.Invoke();
+            c.State = "installing"; c.Progress = 0; c.Message = Loc.F("upd.downloading", c.Latest); Stage = "downloading"; Changed?.Invoke();
+            Cfg.PendingApp = c.Latest;
+            ConfigStore.Save();
             var setup = await DownloadAsync(_appAssetUrl, c, 0, 0.95, ct);
+            Stage = "verifying"; Changed?.Invoke();
             if (_appShaUrl != null)
             {
                 var want = (await Http.GetStringAsync(_appShaUrl, ct)).Trim().Split(' ', '\t')[0].ToLowerInvariant();
@@ -456,15 +535,24 @@ public static class UpdateService
                 var have = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct)).ToLowerInvariant();
                 if (have != want) throw new InvalidDataException(Loc.T("upd.badHash"));
             }
+            c.Progress = 1; Stage = "installing"; Changed?.Invoke();
             AppLog.Info("updates", $"Installing Monah Server {c.Latest}; the app restarts");
             Notifier.Event("update.installed", "Update installed", Loc.F("upd.restarting", c.Latest));
             Process.Start(new ProcessStartInfo(setup, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /MONAHUPDATE=1") { UseShellExecute = true });
             await Task.Delay(1500, ct);
+            Stage = "restarting"; Changed?.Invoke();
+            await Task.Delay(800, ct);
             App.Current.UI.TryEnqueue(async () => await App.Current.ExitAppAsync(force: true));
         }
-        catch (Exception ex) { c.State = "error"; c.Message = ex.Message; AppLog.Error("updates", "app: " + ex.Message); }
+        catch (Exception ex) { c.State = "error"; c.Message = ex.Message; Stage = "failed"; AppLog.Error("updates", "app: " + ex.Message); }
         finally { Busy.Release(); Changed?.Invoke(); }
     }
+
+    /// <summary>Step of the running app update: "", downloading, verifying, installing, restarting or failed.</summary>
+    public static string Stage { get; private set; } = "";
+
+    /// <summary>Clears a failed stage (the update screen's Close button).</summary>
+    public static void Dismiss() { Stage = ""; Changed?.Invoke(); }
 
     static async Task<string> RunAsync(string exe, string args)
     {

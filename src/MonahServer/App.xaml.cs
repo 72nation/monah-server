@@ -84,6 +84,7 @@ public partial class App : Application
         HuggingFace.Configure = ModelFactory.ConfigureDownloadAsync;
         Notifier.Register();
         UpdateService.Start();
+        _ = Task.Run(async () => { await Task.Delay(4000); HuggingFace.ResumePending(); });
 
         _window = new MainWindow();
         _tray = new TrayIcon(IconPath, "Monah Server", BuildTrayMenu, ShowWindow);

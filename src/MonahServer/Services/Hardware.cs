@@ -68,7 +68,8 @@ public static class Hardware
         catch { }
         var mon = App.Current?.Monitor;
         _cached = new HardwareInfo(gpus, driver, mon?.CpuName ?? Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER") ?? "", Environment.ProcessorCount,
-            mon?.RamTotalGB ?? 0, System.Runtime.Intrinsics.X86.Avx2.IsSupported);
+            // the monitor knows RAM only after its first sample; the GC's view of physical memory is the fallback
+            mon?.RamTotalGB is > 0 ? mon.RamTotalGB : GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1073741824.0, System.Runtime.Intrinsics.X86.Avx2.IsSupported);
         _at = DateTime.UtcNow;
         return _cached;
     }

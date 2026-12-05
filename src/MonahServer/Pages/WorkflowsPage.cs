@@ -53,7 +53,7 @@ public sealed class WorkflowsPage : UserControl
         body.Children.Add(_served);
         body.Children.Add(Ui.H2(Loc.T("wf.library")));
         body.Children.Add(new VariableWrap { Spacing = 10, Children = { filter, search, hideApi } });
-        body.Children.Add(_library);
+        body.Children.Add(new ScrollViewer { Content = _library, MaxHeight = 1100, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(0, 0, 12, 0) });
 
         _onComfy = () => DispatcherQueue.TryEnqueue(() => _activity.Text = ComfyService.Activity ?? "");
         _onDl = d => DispatcherQueue.TryEnqueue(() =>

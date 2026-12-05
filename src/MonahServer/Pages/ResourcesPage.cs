@@ -21,6 +21,9 @@ public sealed class ResourcesPage : UserControl
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     readonly Action _changed;
     bool _dirty = true;
+    string _gpuSig = "", _modelSig = "", _logSig = "";
+    readonly List<(ProgressBar Bar, TextBlock Line)> _gpuRows = new();
+    readonly Dictionary<string, TextBlock> _stats = new();
 
     static ResourcesConfig Cfg => ConfigStore.Current.Resources;
 
@@ -42,7 +45,8 @@ public sealed class ResourcesPage : UserControl
         top.Children.Add(PolicyCard());
         body.Children.Add(top);
         body.Children.Add(Ui.Card(Ui.Col(10, Ui.H2(Loc.T("res.workloads")), Ui.Muted(Loc.T("res.workloadsDesc"), 13), _models)));
-        body.Children.Add(Ui.Card(Ui.Col(10, Ui.H2(Loc.T("res.log")), Ui.Muted(Loc.T("res.logDesc"), 13), _log)));
+        body.Children.Add(Ui.Card(Ui.Col(10, Ui.H2(Loc.T("res.log")), Ui.Muted(Loc.T("res.logDesc"), 13),
+            new ScrollViewer { Content = _log, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto })));
 
         _changed = () => _dirty = true;
         _timer.Tick += async (_, _) => await TickAsync();
@@ -84,15 +88,31 @@ public sealed class ResourcesPage : UserControl
     async Task TickAsync()
     {
         var vram = await ResourceManager.VramAsync();
-        _gpus.Children.Clear();
-        foreach (var g in vram)
+        // rows are built once per GPU set; every tick only moves the bars and rewrites the text
+        var gpuSig = string.Join("|", vram.Select(g => g.Index + g.Name));
+        if (gpuSig != _gpuSig || _gpuRows.Count != vram.Count)
         {
-            var frac = g.TotalMiB > 0 ? g.UsedMiB / g.TotalMiB : 0;
-            var bar = new ProgressBar { Maximum = 1, Value = frac, Height = 10, CornerRadius = new CornerRadius(5), Foreground = Ui.B(frac < 0.8 ? "AppAccent" : frac < 0.95 ? "AppWarning" : "AppDanger") };
-            _gpus.Children.Add(Ui.Col(4, Ui.Row(8, Ui.Text($"GPU {g.Index}", 13, "AppText", true), Ui.Muted(g.Name, 12)), bar,
-                Ui.Muted(Loc.F("res.gpuLine", Fmt.MiB(g.UsedMiB), Fmt.MiB(g.TotalMiB), Fmt.MiB(g.FreeMiB)), 12)));
+            _gpuSig = gpuSig;
+            _gpus.Children.Clear();
+            _gpuRows.Clear();
+            foreach (var g in vram)
+            {
+                var bar = new ProgressBar { Maximum = 1, Height = 10, CornerRadius = new CornerRadius(5) };
+                var line = Ui.Muted("", 12);
+                _gpus.Children.Add(Ui.Col(4, Ui.Row(8, Ui.Text($"GPU {g.Index}", 13, "AppText", true), Ui.Muted(g.Name, 12)), bar, line));
+                _gpuRows.Add((bar, line));
+            }
+            if (vram.Count == 0) _gpus.Children.Add(Ui.Muted(Loc.T("res.noGpu"), 13));
         }
-        if (vram.Count == 0) _gpus.Children.Add(Ui.Muted(Loc.T("res.noGpu"), 13));
+        for (int i = 0; i < vram.Count; i++)
+        {
+            var g = vram[i];
+            var frac = g.TotalMiB > 0 ? g.UsedMiB / g.TotalMiB : 0;
+            var (bar, line) = _gpuRows[i];
+            bar.Value = frac;
+            bar.Foreground = Ui.B(frac < 0.8 ? "AppAccent" : frac < 0.95 ? "AppWarning" : "AppDanger");
+            line.Text = Loc.F("res.gpuLine", Fmt.MiB(g.UsedMiB), Fmt.MiB(g.TotalMiB), Fmt.MiB(g.FreeMiB));
+        }
         var job = ResourceManager.ComfyJob;
         _summary.Text = Loc.F("res.summary", Fmt.MiB(vram.Sum(g => g.FreeMiB)), Loc.T("res.policy." + Cfg.Policy)) +
                         (job != null ? " · " + Loc.F("res.jobNow", job) : "") + (ResourceManager.ComfyWaiting > 0 ? " · " + Loc.F("res.jobsWaiting", ResourceManager.ComfyWaiting) : "");
@@ -104,13 +124,24 @@ public sealed class ResourcesPage : UserControl
 
     void RenderModels()
     {
-        _models.Children.Clear();
         var rows = new List<(string id, string kind, string state, ResourceUsage? u)>();
         foreach (var m in App.Current.LastModels) rows.Add((m.Id, "llm", m.Status, ResourceManager.All.FirstOrDefault(x => x.Kind == "llm" && x.Id == m.Id)));
         foreach (var w in ConfigStore.Current.Integrations.ImageGen.Workflows.Where(w => w.Enabled))
             rows.Add((w.Id, "comfy", ResourceManager.ComfyJob == w.Id ? "running" : "ready", ResourceManager.All.FirstOrDefault(x => x.Kind == "comfy" && x.Id == w.Id)));
         var loaded = SpeechService.LoadedIds;
         foreach (var s in SpeechService.Installed) rows.Add((s.Id, "speech", loaded.Contains(s.Id) ? "loaded" : "unloaded", ResourceManager.All.FirstOrDefault(x => x.Kind == "speech" && x.Id == s.Id)));
+        string StatLine(ResourceUsage? u) => Loc.F("res.usageLine", u?.InFlight ?? 0, u?.Waiting ?? 0, u?.Served ?? 0, u == null || u.LastUsed == DateTime.MinValue ? "—" : Fmt.Ago(u.LastUsed));
+        // cards are rebuilt only when what they show changes; the usage line is updated in place
+        var sig = string.Join("|", rows.Select(r => $"{r.id}:{r.kind}:{r.state}:{r.u?.Measured}:{Math.Round(r.u?.FootprintMiB ?? 0)}:{Cfg.Pinned.Contains(r.id, StringComparer.OrdinalIgnoreCase)}"));
+        if (sig == _modelSig)
+        {
+            foreach (var (id, kind, _, u) in rows)
+                if (_stats.TryGetValue(kind + ":" + id, out var tb)) tb.Text = StatLine(u);
+            return;
+        }
+        _modelSig = sig;
+        _models.Children.Clear();
+        _stats.Clear();
         if (rows.Count == 0) { _models.Children.Add(Ui.Muted(Loc.T("res.none"), 13)); return; }
         var grid = Ui.Cards(300, 4, 10);
         grid.EqualRowHeights = false;
@@ -126,7 +157,8 @@ public sealed class ResourcesPage : UserControl
             } };
             if (kind != "speech") chips.Children.Add(Ui.Chip((u?.Measured == true ? "" : "~") + Fmt.MiB(fp), "AppTextMuted", "AppSurfaceAlt"));
             else chips.Children.Add(Ui.Chip(Loc.T("res.cpu"), "AppTextMuted", "AppSurfaceAlt"));
-            var stats = Ui.Muted(Loc.F("res.usageLine", u?.InFlight ?? 0, u?.Waiting ?? 0, u?.Served ?? 0, u == null || u.LastUsed == DateTime.MinValue ? "—" : Fmt.Ago(u.LastUsed)), 12);
+            var stats = Ui.Muted(StatLine(u), 12);
+            _stats[kind + ":" + id] = stats;
             var col = Ui.Col(6, Ui.Text(id, 14, "AppText", true), chips, stats);
             if (kind == "llm")
             {
@@ -152,8 +184,11 @@ public sealed class ResourcesPage : UserControl
 
     void RenderLog()
     {
-        _log.Children.Clear();
         var items = ResourceManager.Log;
+        var sig = items.Count + ":" + (items.Count > 0 ? items[^1].Time.Ticks : 0);
+        if (sig == _logSig) return;
+        _logSig = sig;
+        _log.Children.Clear();
         if (items.Count == 0) { _log.Children.Add(Ui.Muted(Loc.T("res.logEmpty"), 13)); return; }
         foreach (var e in items.AsEnumerable().Reverse().Take(80))
         {

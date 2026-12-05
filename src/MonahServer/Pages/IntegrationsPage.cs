@@ -74,7 +74,7 @@ public sealed class IntegrationsPage : UserControl
         var g = new Grid { ColumnSpacing = 12 };
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        g.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = Ui.B("AppAccentSoft"), Child = Ui.Icon(glyph, 18, "AppAccent") });
+        g.Children.Add(new Border { Width = 40, Height = 40, CornerRadius = new CornerRadius(10), Background = Ui.B(Ui.GlyphColor(glyph) + "Soft"), Child = Ui.Icon(glyph, 18) });
         var t = Ui.Col(2, Ui.Text(title, 16, "AppText", true), Ui.Muted(desc, 12));
         Grid.SetColumn(t, 1);
         g.Children.Add(t);

@@ -221,6 +221,8 @@ public sealed partial class HuggingFaceConfig
     public string DownloadDir { get; set; } = Path.Combine(Paths.DataDir, "models");
     /// <summary>Quantization highlighted and picked first in file lists.</summary>
     public string PreferredQuant { get; set; } = "Q4_K_M";
+    /// <summary>Resume model downloads that were cut off (app closed, PC restarted, network lost) when the app starts.</summary>
+    public bool ResumeDownloads { get; set; } = true;
 }
 
 /// <summary>Image, 3D and speech services exposed through the gateway (Integrations page).</summary>
@@ -405,6 +407,8 @@ public sealed partial class UpdatesConfig
 
     /// <summary>Newest version of each component found by the last online check (shown at startup before the next check).</summary>
     public Dictionary<string, string> KnownLatest { get; set; } = new();
+    /// <summary>App version whose update was started but not finished; the app resumes it on the next start.</summary>
+    public string PendingApp { get; set; } = "";
 }
 
 /// <summary>Retention of logs and usage (Settings → Data and backup).</summary>

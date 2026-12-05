@@ -6,7 +6,8 @@ using MonahServer.Core;
 
 namespace MonahServer.Services;
 
-public sealed record HfModel(string Id, long Downloads, long Likes, DateTime? Modified, string[] Tags, bool Gated, string? PipelineTag);
+public sealed record HfModel(string Id, long Downloads, long Likes, DateTime? Modified, string[] Tags, bool Gated, string? PipelineTag,
+    string? Architecture = null, long? Params = null, long? ContextLength = null, string? ChatTemplate = null, string? BaseModel = null);
 public sealed record HfFile(string Path, long Size)
 {
     public bool IsGguf => Path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase);
@@ -47,6 +48,8 @@ public sealed class HfDownload
     public Func<HfFile, string>? DestOf { get; init; }
     /// <summary>Runs after all files are in place (instead of the GGUF auto-configuration).</summary>
     public Func<HfDownload, Task>? OnDone { get; init; }
+    /// <summary>True when the last failure was a network or disk error, so the download is resumed on the next start.</summary>
+    public bool Retryable { get; set; }
     public double Fraction => Total > 0 ? (double)Done / Total : 0;
     public TimeSpan? Eta => Speed > 1 ? TimeSpan.FromSeconds((Total - Done) / Speed) : null;
 }
@@ -129,8 +132,13 @@ public static class HuggingFace
 
     static async Task<List<HfModel>> SearchOnceAsync(string query, string sort, int limit, string? pipeline)
     {
-        var url = $"https://huggingface.co/api/models?search={Uri.EscapeDataString(query)}&filter=gguf&sort={sort}&direction=-1&limit={limit * 2}&full=false&config=false"
+        var url = $"https://huggingface.co/api/models?search={Uri.EscapeDataString(query)}&filter=gguf&sort={sort}&direction=-1&limit={limit * 2}&expand[]=gguf&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=tags&expand[]=gated&expand[]=pipeline_tag&expand[]=cardData"
                   + (pipeline != null ? "&pipeline_tag=" + pipeline : "");
+        return (await ParseListAsync(url)).Take(limit).ToList();
+    }
+
+    static async Task<List<HfModel>> ParseListAsync(string url)
+    {
         using var r = await Http.SendAsync(Req(url));
         r.EnsureSuccessStatusCode();
         using var d = JsonDocument.Parse(await r.Content.ReadAsStringAsync());
@@ -143,12 +151,81 @@ public static class HuggingFace
             var pipe = m.TryGetProperty("pipeline_tag", out var pt) ? pt.GetString() : null;
             if (pipe != null && !LlamaPipelines.Contains(pipe)) continue;
             if (tags.Any(t => ForeignTags.Contains(t, StringComparer.OrdinalIgnoreCase))) continue;
-            list.Add(new HfModel(m.GetProperty("id").GetString() ?? "", L(m, "downloads"), L(m, "likes"), mod, tags, gated, pipe));
+            string? arch = null, tmpl = null, baseModel = null;
+            long? parms = null, ctx = null;
+            if (m.TryGetProperty("gguf", out var gg) && gg.ValueKind == JsonValueKind.Object)
+            {
+                arch = gg.TryGetProperty("architecture", out var ar) ? ar.GetString() : null;
+                parms = gg.TryGetProperty("total", out var tt) && tt.TryGetInt64(out var tv) ? tv : null;
+                ctx = gg.TryGetProperty("context_length", out var cl) && cl.TryGetInt64(out var cv) ? cv : null;
+                tmpl = gg.TryGetProperty("chat_template", out var ct) && ct.ValueKind == JsonValueKind.String ? ct.GetString() : null;
+            }
+            if (m.TryGetProperty("cardData", out var cd) && cd.ValueKind == JsonValueKind.Object && cd.TryGetProperty("base_model", out var bm))
+                baseModel = bm.ValueKind == JsonValueKind.String ? bm.GetString() : bm.ValueKind == JsonValueKind.Array && bm.GetArrayLength() > 0 ? bm[0].GetString() : null;
+            list.Add(new HfModel(m.GetProperty("id").GetString() ?? "", L(m, "downloads"), L(m, "likes"), mod, tags, gated, pipe, arch, parms, ctx, tmpl, baseModel));
         }
-        return list.Take(limit).ToList();
+        return list;
     }
 
     static long L(JsonElement e, string p) => e.TryGetProperty(p, out var v) && v.TryGetInt64(out var n) ? n : 0;
+
+    /// <summary>One model's listing (same fields as a search result), for a repo opened directly.</summary>
+    public static async Task<HfModel?> InfoAsync(string repo)
+    {
+        try
+        {
+            var url = $"https://huggingface.co/api/models?search={Uri.EscapeDataString(repo)}&filter=gguf&limit=5&expand[]=gguf&expand[]=downloads&expand[]=likes&expand[]=lastModified&expand[]=tags&expand[]=gated&expand[]=pipeline_tag&expand[]=cardData";
+            return (await ParseListAsync(url)).FirstOrDefault(m => m.Id.Equals(repo, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The model card (README.md) of a repo without its YAML front matter; empty when there is none.</summary>
+    public static async Task<string> ModelCardAsync(string repo, CancellationToken ct = default)
+    {
+        using var r = await Http.SendAsync(Req($"https://huggingface.co/{repo}/raw/main/README.md"), ct);
+        if (!r.IsSuccessStatusCode) return "";
+        var text = (await r.Content.ReadAsStringAsync(ct)).Replace("\r\n", "\n");
+        if (text.StartsWith("---"))
+        {
+            int end = text.IndexOf("\n---", 3, StringComparison.Ordinal);
+            if (end > 0)
+            {
+                int nl = text.IndexOf('\n', end + 4);
+                text = nl > 0 ? text[(nl + 1)..] : "";
+            }
+        }
+        return text.Trim();
+    }
+
+    static readonly Dictionary<string, GgufInfo> HeaderCache = new();
+
+    /// <summary>Reads the GGUF header of a remote file with ranged requests (a few MB, not the whole model), so
+    /// layers, attention heads, experts and MTP layers are known before downloading.</summary>
+    public static async Task<GgufInfo?> RemoteHeaderAsync(string repo, HfFile file, long totalBytes, CancellationToken ct = default)
+    {
+        var key = repo + "/" + file.Path;
+        lock (HeaderCache) if (HeaderCache.TryGetValue(key, out var hit)) return hit;
+        var url = $"https://huggingface.co/{repo}/resolve/main/{Uri.EscapeDataString(file.Path).Replace("%2F", "/")}";
+        for (long len = 8L << 20; len <= 64L << 20; len *= 2)
+        {
+            var req = Req(url);
+            req.Headers.Range = new RangeHeaderValue(0, Math.Min(len, file.Size) - 1);
+            using var r = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!r.IsSuccessStatusCode) return null;
+            var bytes = await r.Content.ReadAsByteArrayAsync(ct);
+            try
+            {
+                using var ms = new MemoryStream(bytes);
+                var info = GgufReader.Info(GgufReader.ReadMeta(ms), file.Path, totalBytes);
+                lock (HeaderCache) HeaderCache[key] = info;
+                return info;
+            }
+            catch (EndOfStreamException) { if (len >= file.Size) return null; }
+            catch (InvalidDataException) { return null; }
+        }
+        return null;
+    }
 
     public static async Task<List<HfFile>> FilesAsync(string repo)
     {
@@ -207,7 +284,8 @@ public static class HuggingFace
     /// <summary>Groups a repo's model GGUFs by quant (shards together), smallest first. mmproj files are returned separately.</summary>
     public static (List<HfVariant> variants, List<HfFile> mmproj) Variants(string repo, List<HfFile> files)
     {
-        var ggufs = files.Where(f => f.IsGguf && !f.IsMmproj).ToList();
+        // tiny GGUFs (imatrix data, vocab-only files, templates) are not models
+        var ggufs = files.Where(f => f.IsGguf && !f.IsMmproj && f.Size >= 50L * 1024 * 1024).ToList();
         var variants = ggufs.GroupBy(f => f.Stem).Select(g => new HfVariant(repo, QuantOf(g.Key + ".gguf"), g.Key, g.OrderBy(f => f.Path).ToList()))
             .OrderBy(v => v.Size).ToList();
         return (variants, files.Where(f => f.IsMmproj).OrderBy(f => f.Size).ToList());
@@ -218,8 +296,60 @@ public static class HuggingFace
         var dir = Path.Combine(ConfigStore.Current.HuggingFace.DownloadDir, repo.Replace('/', Path.DirectorySeparatorChar));
         var d = new HfDownload { Repo = repo, Title = $"{repo} · {v.Quant}", Files = v.Files, Mmproj = mmproj, TargetDir = dir, AutoConfigure = autoConfigure, PresetName = presetName };
         lock (Downloads) Downloads.Insert(0, d);
+        Persist();
         _ = Task.Run(() => RunAsync(d));
         return d;
+    }
+
+    // ------------------------------------------------------------------ resume after a restart
+
+    sealed record SavedDownload(string Repo, string Title, List<HfFile> Files, HfFile? Mmproj, string TargetDir, bool AutoConfigure, string? PresetName);
+
+    static string StoreFile => Path.Combine(Paths.DataDir, "data", "downloads.json");
+
+    /// <summary>Raised when a download is added, finishes or fails (the title bar indicator listens).</summary>
+    public static event Action? ListChanged;
+
+    /// <summary>Writes the unfinished model downloads to data\downloads.json so they can be resumed after a restart.</summary>
+    static void Persist()
+    {
+        try
+        {
+            List<SavedDownload> open;
+            lock (Downloads)
+                open = Downloads.Where(d => d.Kind == "llm" && (d.State is "queued" or "downloading" || (d.State == "failed" && d.Retryable)))
+                    .Select(d => new SavedDownload(d.Repo, d.Title, d.Files, d.Mmproj, d.TargetDir, d.AutoConfigure, d.PresetName)).ToList();
+            Directory.CreateDirectory(Path.GetDirectoryName(StoreFile)!);
+            File.WriteAllText(StoreFile, JsonSerializer.Serialize(open));
+        }
+        catch (Exception ex) { AppLog.Warn("hf", "Could not save the download list: " + ex.Message); }
+        ListChanged?.Invoke();
+    }
+
+    /// <summary>Restarts the model downloads that did not finish in the last session (HuggingFace.ResumeDownloads).
+    /// Partial files (.part) are continued with Range requests, so nothing already downloaded is fetched again.</summary>
+    public static int ResumePending()
+    {
+        if (!ConfigStore.Current.HuggingFace.ResumeDownloads || !File.Exists(StoreFile)) return 0;
+        List<SavedDownload>? saved;
+        try { saved = JsonSerializer.Deserialize<List<SavedDownload>>(File.ReadAllText(StoreFile)); }
+        catch (Exception ex) { AppLog.Warn("hf", "Could not read the download list: " + ex.Message); return 0; }
+        int n = 0;
+        foreach (var s in saved ?? new())
+        {
+            if (s.Files.Count == 0) continue;
+            var d = new HfDownload { Repo = s.Repo, Title = s.Title, Files = s.Files, Mmproj = s.Mmproj, TargetDir = s.TargetDir, AutoConfigure = s.AutoConfigure, PresetName = s.PresetName };
+            lock (Downloads) Downloads.Add(d);
+            _ = Task.Run(() => RunAsync(d));
+            n++;
+        }
+        if (n > 0)
+        {
+            AppLog.Info("hf", $"Resumed {n} download(s) from the last session");
+            Notifier.Show(Loc.F("dl.resumed", n), string.Join(", ", saved!.Select(s => s.Title)), ToastKind.Info);
+            ListChanged?.Invoke();
+        }
+        return n;
     }
 
     static async Task RunAsync(HfDownload d)
@@ -232,6 +362,8 @@ public static class HuggingFace
             if (drive.AvailableFreeSpace < need + 1L * 1024 * 1024 * 1024)
                 throw new IOException($"Not enough space on {drive.Name}: {Fmt.Bytes(need)} needed, {Fmt.Bytes(drive.AvailableFreeSpace)} free");
             d.State = "downloading";
+            d.Retryable = false;
+            if (d.Kind == "llm") Persist(); else ListChanged?.Invoke();
             using var http = Net.Client(Timeout.InfiniteTimeSpan);
             long doneBefore = 0;
             var all = d.Files.Concat(d.Mmproj != null ? new[] { d.Mmproj } : Array.Empty<HfFile>()).ToList();
@@ -307,9 +439,11 @@ public static class HuggingFace
         {
             d.State = "failed";
             d.Error = ex.Message;
+            d.Retryable = ex is HttpRequestException || (ex is IOException && !ex.Message.StartsWith("Not enough space"));
             AppLog.Error("hf", $"{d.Title}: {ex.Message}");
             Notifier.Event("download.failed", "Download failed", $"{d.Title}: {ex.Message}");
         }
+        if (d.Kind == "llm") Persist(); else ListChanged?.Invoke();
         Progress?.Invoke(d);
     }
 
@@ -333,6 +467,7 @@ public static class HuggingFace
     {
         var d = new HfDownload { Kind = kind, Repo = repo, Title = title, Files = files, TargetDir = targetDir, AutoConfigure = false, UrlOf = urlOf, DestOf = destOf, OnDone = onDone };
         lock (Downloads) Downloads.Insert(0, d);
+        ListChanged?.Invoke();
         _ = Task.Run(() => RunAsync(d));
         return d;
     }

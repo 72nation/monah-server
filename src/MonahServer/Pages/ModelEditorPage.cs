@@ -70,7 +70,7 @@ public sealed class ModelEditorPage : UserControl
             foreach (var o in opts) grid.Children.Add(FieldFor(o));
             var exp = new Expander
             {
-                Header = Ui.Row(10, Ui.Icon(GroupGlyph(g), 16, "AppAccent"), Ui.Col(0, Ui.Text(Loc.T("group." + g), 15, "AppText", true), Ui.Muted(Loc.T("group." + g + ".desc"), 12))),
+                Header = Ui.Row(10, Ui.Icon(GroupGlyph(g), 16), Ui.Col(0, Ui.Text(Loc.T("group." + g), 15, "AppText", true), Ui.Muted(Loc.T("group." + g + ".desc"), 12))),
                 Content = grid,
                 IsExpanded = g is ModelOptions.GModel or ModelOptions.GContext,
                 HorizontalAlignment = HorizontalAlignment.Stretch,

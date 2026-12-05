@@ -2,7 +2,7 @@
 ; Built by tools\release.ps1 (it stages the app into installer\stage\app first). Inno Setup 6.7+.
 
 #ifndef AppVersion
-  #define AppVersion "1.1.0"
+  #define AppVersion "1.1.1"
 #endif
 #ifndef Stage
   #define Stage "stage\app"

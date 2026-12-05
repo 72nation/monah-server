@@ -466,7 +466,7 @@ runtime with their installed and newest versions.
 ## 15. Installing on another PC
 
 <!-- release:start -->
-**Latest release: [v1.1.1](https://github.com/72nation/monah-server/releases/tag/v1.1.1)** (2026-12-05) · [MonahServer-1.1.1-Setup.exe](https://github.com/72nation/monah-server/releases/download/v1.1.1/MonahServer-1.1.1-Setup.exe) · `winget install 72Nation.MonahServer` · [changelog](https://github.com/72nation/monah-server/blob/main/docs/CHANGELOG.md)
+**Latest release: [v1.1.2](https://github.com/72nation/monah-server/releases/tag/v1.1.2)** (2026-12-05) · [MonahServer-1.1.2-Setup.exe](https://github.com/72nation/monah-server/releases/download/v1.1.2/MonahServer-1.1.2-Setup.exe) · `winget install 72Nation.MonahServer` · [changelog](https://github.com/72nation/monah-server/blob/main/docs/CHANGELOG.md)
 <!-- release:end -->
 
 Run `MonahServer-<version>-Setup.exe`. Setup:

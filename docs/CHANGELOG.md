@@ -3,6 +3,11 @@
 Monah Server follows [semantic versioning](https://semver.org). The version is set once, in
 `src/MonahServer/MonahServer.csproj` (`<Version>`); the app, the installer and the update check read it from there.
 
+## 1.1.2 (2026-12-05)
+
+### Fixes
+- Title bar updates indicator with live progress, Update and Skip ([1d1d1c1](https://github.com/72nation/monah-server/commit/1d1d1c14d5d856b2a8dfe3c979bc0da86471a14a))
+
 ## 1.1.1 (2026-12-05)
 
 ### Fixes

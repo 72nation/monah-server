@@ -43,6 +43,9 @@ public static class UpdateService
 {
     static readonly HttpClient Http = CreateHttp();
     static Timer? _timer;
+    static int _ticking;
+    static DateTime _lastWatch = DateTime.MinValue;
+    static string? _releasesEtag, _releasesBody;
     static readonly SemaphoreSlim Busy = new(1, 1);
 
     static HttpClient CreateHttp()
@@ -76,10 +79,24 @@ public static class UpdateService
         _timer?.Dispose();
         _timer = new Timer(async _ =>
         {
-            if (!Cfg.AutoCheck) return;
-            if (Cfg.LastCheck is DateTime last && DateTime.Now - last < TimeSpan.FromHours(Math.Max(1, Cfg.CheckIntervalHours)) && Cfg.KnownLatest.Count > 0) return;
-            try { await CheckAsync(); await AutoInstallAsync(); } catch (Exception ex) { AppLog.Warn("updates", ex.Message); }
-        }, null, TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(15));
+            if (!Cfg.AutoCheck || Interlocked.Exchange(ref _ticking, 1) == 1) return;
+            try
+            {
+                if (Cfg.LastCheck is not DateTime last || DateTime.Now - last >= TimeSpan.FromHours(Math.Max(1, Cfg.CheckIntervalHours)) || Cfg.KnownLatest.Count == 0)
+                {
+                    _lastWatch = DateTime.Now;
+                    await CheckAsync();
+                    await AutoInstallAsync();
+                }
+                else if (Cfg.WatchMinutes > 0 && DateTime.Now - _lastWatch >= TimeSpan.FromMinutes(Cfg.WatchMinutes))
+                {
+                    _lastWatch = DateTime.Now;
+                    await WatchAppAsync();
+                }
+            }
+            catch (Exception ex) { AppLog.Warn("updates", ex.Message); }
+            finally { Interlocked.Exchange(ref _ticking, 0); }
+        }, null, TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(1));
         _ = Task.Run(ScanLocalAsync);
         _ = Task.Run(ResumePendingAsync);
     }
@@ -122,6 +139,42 @@ public static class UpdateService
 
     // ------------------------------------------------------------------ checking
 
+    /// <summary>Quick check for a new Monah Server release (every Updates.WatchMinutes). A release found here installs
+    /// right away when app updates install automatically; while the server is busy it is retried at the next watch.
+    /// The release list is fetched with its ETag, so an unchanged list costs GitHub almost nothing.</summary>
+    static async Task WatchAppAsync()
+    {
+        var c = C("app");
+        var before = c.Latest;
+        await CheckAppAsync(true);
+        if (!c.UpdateAvailable) return;
+        if (c.Latest != before)
+        {
+            Cfg.KnownLatest["app"] = c.Latest;
+            ConfigStore.Save();
+            AppLog.Info("updates", $"New release: Monah Server {c.Latest}");
+            Changed?.Invoke();
+        }
+        if (!Cfg.AutoInstallApp || Skipped("app")) return;
+        if (Cfg.OnlyWhenIdle && !Idle) { AppLog.Debug("updates", "Busy: the app update waits for the next watch"); return; }
+        await InstallAppAsync();
+    }
+
+    /// <summary>The release list of Updates.AppRepo; reuses the last answer when GitHub replies 304 Not Modified.</summary>
+    static async Task<string> ReleasesJsonAsync()
+    {
+        var url = $"https://api.github.com/repos/{Cfg.AppRepo}/releases?per_page=15";
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (_releasesEtag != null && _releasesBody != null) req.Headers.TryAddWithoutValidation("If-None-Match", _releasesEtag);
+        using var res = await Http.SendAsync(req);
+        if (res.StatusCode == System.Net.HttpStatusCode.NotModified && _releasesBody != null) return _releasesBody;
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadAsStringAsync();
+        _releasesEtag = res.Headers.ETag?.ToString();
+        _releasesBody = body;
+        return body;
+    }
+
     /// <summary>Checks every component.</summary>
     public static async Task CheckAsync()
     {
@@ -157,7 +210,7 @@ public static class UpdateService
         }
         try
         {
-            using var doc = JsonDocument.Parse(await Http.GetStringAsync($"https://api.github.com/repos/{Cfg.AppRepo}/releases?per_page=15"));
+            using var doc = JsonDocument.Parse(await ReleasesJsonAsync());
             foreach (var r in doc.RootElement.EnumerateArray())
             {
                 if (r.GetProperty("draft").GetBoolean()) continue;
@@ -538,7 +591,7 @@ public static class UpdateService
             c.Progress = 1; Stage = "installing"; Changed?.Invoke();
             AppLog.Info("updates", $"Installing Monah Server {c.Latest}; the app restarts");
             Notifier.Event("update.installed", "Update installed", Loc.F("upd.restarting", c.Latest));
-            Process.Start(new ProcessStartInfo(setup, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /MONAHUPDATE=1") { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(setup, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /MONAHUPDATE=1") { UseShellExecute = true });
             await Task.Delay(1500, ct);
             Stage = "restarting"; Changed?.Invoke();
             await Task.Delay(800, ct);

@@ -616,7 +616,7 @@ Cards AdaptiveGrid; GPU bars stack on narrow widths.
 
 - **Brand card**: the 72Nation crest and lockup (dark or light version by theme), **Monah Server {version}**, **Developed by Andre Ross · 72Nation LLC**, the tagline, and buttons **72nation.com**, **GitHub** (github.com/ross-sec), **Hugging Face** (huggingface.co/ross-dev) and **Email support** (ross@72nation.com; the message is pre-filled with app, llama.cpp and Windows versions and the GPUs, never keys).
 - **Updates** card (`UpdateService`): one row per component (Monah Server, llama.cpp, ffmpeg, NVIDIA driver, ComfyUI Desktop, speech runtime) with installed and newest version, state (**Up to date**, **Update available**, **Missing**, **Installing**, **Failed**, **Action needed**), and **Install**/**Update**/**Skip this version** or a link; **Check now**, **Install updates**, **Last checked …**.
-- **Update settings** card: **Check for updates**, **Check every (hours)**, **Install app updates automatically**, **Channel**, **Update llama.cpp automatically**, **llama.cpp build**, **Update ffmpeg automatically**, **Only when idle**, **Release feed (GitHub owner/repo)**.
+- **Update settings** card: **Check for updates**, **Check every (hours)**, **Install app updates automatically**, **Watch for new releases every (minutes)** (0–1440, default 5: a quick check of the release feed with its ETag; a new release installs at once when app updates install automatically, or at the next watch when busy), **Channel**, **Update llama.cpp automatically**, **llama.cpp build**, **Update ffmpeg automatically**, **Only when idle**, **Release feed (GitHub owner/repo)**.
 - **This PC**: Windows, CPU threads, RAM, GPUs, NVIDIA driver, **Best llama.cpp build**.
 - **Documentation**: the guides installed with the app (`docs\*.md`), plus **Open the data folder** and **Open the logs folder**.
 - **Keyboard shortcuts** and **Open-source software** (llama.cpp, sherpa-onnx, ComfyUI, ffmpeg, Windows App SDK, …).
@@ -747,7 +747,7 @@ Filters AdaptiveGrid 200/4. Header actions wrap under 720 px.
 
 Values used by `ModelFactory.FromGguf` when a model is added (from disk or Hugging Face). Existing models are not changed.
 
-- **New models: context**: **Context length** (0–4194304, step 4096; capped at the model's trained length), **Concurrent requests** (1–64), **K cache type** and **V cache type** (f16, bf16, q8_0, q5_1, q5_0, q4_1, q4_0).
+- **New models: context**: **Context length** (0–4194304, step 4096; capped at the model's trained length), **Concurrent requests** (1–64; above 1, new models also get **Unified KV cache** so each request can use the full context), **K cache type** and **V cache type** (f16, bf16, q8_0, q5_1, q5_0, q4_1, q4_0).
 - **New models: sampling**: **Temperature**, **Top-p**, **Top-k**, **Min-p**, **Presence penalty**, **Repeat penalty**, and buttons **Use Qwen thinking values** (1.0 / 0.95 / 20 / 0 / 0 / 1.0) and **Use Qwen instruct values** (0.7 / 0.8 / 20 / 0 / 1.5 / 1.0), which save and redraw the section.
 - **New models: media**: **Video frames per second**, **ffmpeg folder** (folder path). These are set only on models with a projector; the ffmpeg folder only if it exists.
 

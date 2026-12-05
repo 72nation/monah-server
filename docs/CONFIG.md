@@ -160,6 +160,7 @@ Type `int`.
 |---|---|---|---|
 | `autoCheck` | `bool` | `true` | Look for updates at startup and then every CheckIntervalHours. |
 | `checkIntervalHours` | `int` | `12` | Hours between update checks. |
+| `watchMinutes` | `int` | `5` | Minutes between quick checks for a new Monah Server release (0 = off). A new release then installs within minutes of being published (with AutoInstallApp), instead of at the next full check. |
 | `channel` | `string` | `"stable"` | "stable" (releases) or "beta" (pre-releases too) for app updates. |
 | `autoInstallApp` | `bool` | `true` | Install app updates automatically when no request is running (the app restarts by itself). |
 | `appRepo` | `string` | `"72nation/monah-server"` | GitHub repository (owner/name) that publishes Monah Server releases. |

@@ -145,8 +145,10 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 Filename: "winget.exe"; Parameters: "install --id Comfy.ComfyUI-Desktop -e --silent --accept-package-agreements --accept-source-agreements"; StatusMsg: "{cm:InstallingComfy}"; Tasks: comfyui; Flags: runhidden waituntilterminated runasoriginaluser
 #endif
 Filename: "https://www.nvidia.com/en-us/drivers/"; Description: "{cm:NoDriverOpen}"; Check: NeedDriver; Flags: postinstall shellexec skipifsilent unchecked
-Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runasoriginaluser
-Filename: "{app}\{#AppExe}"; Check: IsUpdate; Flags: nowait runasoriginaluser
+; The app is started through Explorer: a process Setup starts directly inherits Setup's RedirectionGuard, which
+; breaks llama-server (Hugging Face cache links) and Windows notifications.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Description: "{cm:Launch}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Check: IsUpdate; Flags: nowait runasoriginaluser
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/IM {#AppExe} /F"; Flags: runhidden; RunOnceId: "StopApp"

@@ -16,6 +16,15 @@ public sealed class ServerManager : IDisposable
     Process? _proc;
     bool _stopping;
     readonly List<DateTime> _restarts = new();
+    CancellationTokenSource? _restartCts;
+    string? _lastErrorLine;
+
+    /// <summary>
+    /// Hugging Face cache folder for llama-server. The router scans its cache for models at startup; the user's own
+    /// cache (~/.cache/huggingface, filled by Python tools) is made of symbolic links that fail under Windows
+    /// RedirectionGuard and holds models this server does not use, so llama-server gets a folder of its own.
+    /// </summary>
+    public static string HfCacheDir => Path.Combine(Paths.DataDir, "data", "hf-cache");
     CancellationTokenSource? _healthCts;
 
     public ServerState State { get; private set; } = ServerState.Stopped;
@@ -62,7 +71,9 @@ public sealed class ServerManager : IDisposable
 
     public void Start()
     {
+        _restartCts?.Cancel();      // a start replaces any automatic restart still waiting
         if (_proc is { HasExited: false }) return;
+        _lastErrorLine = null;
         var s = ConfigStore.Current.Server;
         LastError = null;
         if (!File.Exists(s.LlamaServerPath)) { Fail($"llama-server was not found at {s.LlamaServerPath}"); return; }
@@ -95,6 +106,8 @@ public sealed class ServerManager : IDisposable
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        try { Directory.CreateDirectory(HfCacheDir); } catch { }
+        psi.Environment["HF_HUB_CACHE"] = HfCacheDir;
         try
         {
             var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
@@ -126,6 +139,8 @@ public sealed class ServerManager : IDisposable
     void OnLine(string line)
     {
         AppLog.Server(line);
+        // llama.cpp error lines look like "0.00.190.401 E srv  ...": keep the last one to explain a crash
+        if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*[\d.]+ E ")) _lastErrorLine = line.Trim();
         if (line.Contains("failed to load model", StringComparison.OrdinalIgnoreCase) || line.Contains("exited with status", StringComparison.OrdinalIgnoreCase) && !_stopping)
             Notifier.Event("model.failed", "Model failed", line.Length > 180 ? line[..180] : line);
     }
@@ -156,7 +171,9 @@ public sealed class ServerManager : IDisposable
         AppLog.Info("server", $"llama-server exited (code {code})");
         StartedAt = null;
         if (_stopping) { SetState(ServerState.Stopped); return; }
-        LastError = $"llama-server exited unexpectedly (code {code})";
+        LastError = _lastErrorLine is { } why
+            ? $"llama-server exited (code {code}): {System.Text.RegularExpressions.Regex.Replace(why, @"^[\d.]+ E \w+\s+", "")}"
+            : $"llama-server exited unexpectedly (code {code})";
         SetState(ServerState.Crashed);
 
         var cfg = ConfigStore.Current;
@@ -169,7 +186,8 @@ public sealed class ServerManager : IDisposable
         }
         _restarts.Add(DateTime.Now);
         AppLog.Warn("server", "Restarting in 5 s…");
-        Task.Delay(5000).ContinueWith(_ => { if (!_stopping) Start(); });
+        var cts = _restartCts = new CancellationTokenSource();
+        Task.Delay(5000, cts.Token).ContinueWith(t => { if (!t.IsCanceled && !_stopping) Start(); });
     }
 
     public async Task StopAsync()

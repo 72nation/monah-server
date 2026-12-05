@@ -7,7 +7,7 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 - **./**: [App.xaml.cs](#app.xamlcs), [MainWindow.Downloads.cs](#mainwindow.downloadscs), [MainWindow.xaml.cs](#mainwindow.xamlcs)
 - **Controls/**: [AdaptiveGrid.cs](#adaptivegridcs), [Charts.cs](#chartscs), [Markdown.cs](#markdowncs), [Ui.cs](#uics), [ZoomHost.cs](#zoomhostcs)
-- **Core/**: [AppConfig.cs](#appconfigcs), [AppLog.cs](#applogcs), [Backup.cs](#backupcs), [Branding.cs](#brandingcs), [Fmt.cs](#fmtcs), [JsonNum.cs](#jsonnumcs), [Loc.cs](#loccs), [Net.cs](#netcs), [Notifier.cs](#notifiercs), [Paths.cs](#pathscs), [ThemeService.cs](#themeservicecs)
+- **Core/**: [AppConfig.cs](#appconfigcs), [AppLog.cs](#applogcs), [Backup.cs](#backupcs), [Branding.cs](#brandingcs), [Fmt.cs](#fmtcs), [JsonNum.cs](#jsonnumcs), [Loc.cs](#loccs), [Net.cs](#netcs), [Notifier.cs](#notifiercs), [Paths.cs](#pathscs), [RedirectionGuard.cs](#redirectionguardcs), [ThemeService.cs](#themeservicecs)
 - **Gateway/**: [GatewayHost.cs](#gatewayhostcs), [UsageDb.cs](#usagedbcs), [UsersStore.cs](#usersstorecs)
 - **Pages/**: [AgentsPage.cs](#agentspagecs), [DashboardPage.cs](#dashboardpagecs), [HelpPage.cs](#helppagecs), [HubPage.cs](#hubpagecs), [IntegrationsPage.cs](#integrationspagecs), [LogsPage.cs](#logspagecs), [ModelEditorPage.cs](#modeleditorpagecs), [ModelsPage.cs](#modelspagecs), [PlaygroundPage.cs](#playgroundpagecs), [ResourcesPage.cs](#resourcespagecs), [SettingsPage.cs](#settingspagecs), [UsagePage.cs](#usagepagecs), [UsersPage.cs](#userspagecs), [WorkflowsPage.cs](#workflowspagecs)
 - **Services/**: [AgentConfigurator.cs](#agentconfiguratorcs), [Autostart.cs](#autostartcs), [GeneratedFiles.cs](#generatedfilescs), [GgufReader.cs](#ggufreadercs), [Hardware.cs](#hardwarecs), [HuggingFace.cs](#huggingfacecs), [Integrations.cs](#integrationscs), [JobObject.cs](#jobobjectcs), [ModelCaps.cs](#modelcapscs), [ModelFactory.cs](#modelfactorycs), [ModelOptions.cs](#modeloptionscs), [PresetStore.cs](#presetstorecs), [ResourceManager.cs](#resourcemanagercs), [RouterClient.cs](#routerclientcs), [ServerManager.cs](#servermanagercs), [SystemMonitor.cs](#systemmonitorcs), [TrayIcon.cs](#trayiconcs), [UpdateService.cs](#updateservicecs)
@@ -18,7 +18,7 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 
 ### App.xaml.cs
 
-`src/MonahServer/App.xaml.cs` · 290 lines
+`src/MonahServer/App.xaml.cs` · 299 lines
 
 #### class `App`
 
@@ -220,7 +220,7 @@ Scales its single child like browser zoom: the child is laid out in (available s
 
 ### AppConfig.cs
 
-`src/MonahServer/Core/AppConfig.cs` · 557 lines
+`src/MonahServer/Core/AppConfig.cs` · 560 lines
 
 #### class `AppConfig`
 
@@ -435,6 +435,7 @@ Updates of the app and of its components (Settings → Updates, Help page).
 
 - `public bool AutoCheck`: Look for updates at startup and then every CheckIntervalHours.
 - `public int CheckIntervalHours`: Hours between update checks.
+- `public int WatchMinutes`: Minutes between quick checks for a new Monah Server release (0 = off). A new release then installs within minutes of being published (with AutoInstallApp), instead of at the next full check.
 - `public string Channel`: "stable" (releases) or "beta" (pre-releases too) for app updates.
 - `public bool AutoInstallApp`: Install app updates automatically when no request is running (the app restarts by itself).
 - `public string AppRepo`: GitHub repository (owner/name) that publishes Monah Server releases.
@@ -653,6 +654,17 @@ DPAPI (current user) protection for secrets stored in the config file.
 - `public static string NewApiKey()`: New API key: "msk-" + 40 url-safe random chars (240 bits).
 - `public static string NewInternalKey()`
 
+### RedirectionGuard.cs
+
+`src/MonahServer/Core/RedirectionGuard.cs` · 52 lines
+
+#### class `RedirectionGuard`
+
+Windows RedirectionGuard: a process with it enforced cannot follow junctions and symbolic links created by non-admin users, and every child process inherits it. Installers such as Inno Setup enable it on themselves, so an app the installer starts after an update gets it too: llama-server then fails on the symbolic links of the Hugging Face cache and Windows notifications stop working.
+
+- `public static bool IsEnforced()`: True when RedirectionGuard is enforced on this process.
+- `public static bool RelaunchWithoutGuard()`: When RedirectionGuard is enforced, starts this app again through Explorer (which does not pass the guard on) and returns true: the caller exits. Returns false when the guard is off, or when a relaunch was already tried in the last two minutes, so a PC that enforces the guard everywhere cannot loop.
+
 ### ThemeService.cs
 
 `src/MonahServer/Core/ThemeService.cs` · 197 lines
@@ -793,7 +805,7 @@ One-click setup of coding agents (opencode, Codex, pi, Claude Code, Continue) an
 
 ### DashboardPage.cs
 
-`src/MonahServer/Pages/DashboardPage.cs` · 379 lines
+`src/MonahServer/Pages/DashboardPage.cs` · 380 lines
 
 #### class `DashboardPage`
 
@@ -803,7 +815,7 @@ Live overview. Every widget is built once and updated in place each second.
 
 ### HelpPage.cs
 
-`src/MonahServer/Pages/HelpPage.cs` · 284 lines
+`src/MonahServer/Pages/HelpPage.cs` · 287 lines
 
 #### class `HelpPage`
 
@@ -1155,7 +1167,7 @@ Whether a download will fit this PC: GPU memory, then GPU plus system RAM (layer
 
 ### ModelFactory.cs
 
-`src/MonahServer/Services/ModelFactory.cs` · 114 lines
+`src/MonahServer/Services/ModelFactory.cs` · 117 lines
 
 #### class `ModelFactory`
 
@@ -1291,7 +1303,7 @@ Talks to the loopback llama-server router with the internal key.
 
 ### ServerManager.cs
 
-`src/MonahServer/Services/ServerManager.cs` · 200 lines
+`src/MonahServer/Services/ServerManager.cs` · 218 lines
 
 #### enum `ServerState`
 
@@ -1299,6 +1311,7 @@ Talks to the loopback llama-server router with the internal key.
 
 Starts and supervises llama-server in router mode on a loopback port. Only the gateway talks to it, with a random internal key that changes on every start.
 
+- `public static string HfCacheDir`: Hugging Face cache folder for llama-server. The router scans its cache for models at startup; the user's own cache (~/.cache/huggingface, filled by Python tools) is made of symbolic links that fail under Windows RedirectionGuard and holds models this server does not use, so llama-server gets a folder of its own.
 - `public int? Pid`
 - `public string InternalBase`
 - `public event Action? StateChanged`
@@ -1378,7 +1391,7 @@ Notification-area icon built directly on Shell_NotifyIcon with a message-only wi
 
 ### UpdateService.cs
 
-`src/MonahServer/Services/UpdateService.cs` · 570 lines
+`src/MonahServer/Services/UpdateService.cs` · 623 lines
 
 #### class `ComponentState`
 

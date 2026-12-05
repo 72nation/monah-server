@@ -44,6 +44,9 @@ public static class ModelFactory
         long ctx = trained > 0 ? Math.Min(trained, d.Context) : d.Context;
         p.Set("c", ctx.ToString(CultureInfo.InvariantCulture));
         p.Set("parallel", Math.Max(1, d.Parallel).ToString(CultureInfo.InvariantCulture));
+        // several slots share one KV cache: concurrent requests run side by side and one long request can still
+        // use the whole context (without it, each slot gets only context ÷ slots)
+        if (d.Parallel > 1) p.Set("kv-unified", "true");
         p.Set("cache-type-k", d.CacheTypeK);
         p.Set("cache-type-v", d.CacheTypeV);
         if (!string.IsNullOrWhiteSpace(d.FlashAttention)) p.Set("flash-attn", d.FlashAttention);

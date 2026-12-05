@@ -669,6 +669,7 @@
   "upd.idleDesc": "Wait until no request or generation job is running.",
   "upd.repo": "Release feed (GitHub owner/repo)",
   "upd.repoHelp": "Where new Monah Server versions are published.",
+  "upd.watch": "Watch for new releases every (minutes)", "upd.watchHelp": "A new Monah Server version installs a few minutes after it is published. 0 turns this off (only the regular check).",
   "help.subtitle": "Credits, support, updates and documentation",
   "help.developedBy": "Developed by {0} · {1}",
   "help.rights": "Open source under the MIT License.",

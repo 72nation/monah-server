@@ -271,7 +271,8 @@ public sealed class DashboardPage : UserControl
         var loaded = _app.LastModels.Where(x => x.Status == "loaded").ToList();
         var up = _app.Server.StartedAt is DateTime t ? Fmt.Duration(DateTime.Now - t) : "—";
         _heroSub.Text = Loc.F("dash.heroSub", up, cfg.Network.Port, loaded.Count == 0 ? Loc.T("tray.noModel") : string.Join(", ", loaded.Select(x => $"{x.Id} ({Fmt.Ctx(x.Context ?? 0)})")))
-            + (GatewayHost.Running ? "" : " · " + Loc.T("gateway.down") + (GatewayHost.LastError is { } ge ? ": " + ge : ""));
+            + (GatewayHost.Running ? "" : " · " + Loc.T("gateway.down") + (GatewayHost.LastError is { } ge ? ": " + ge : ""))
+            + (_app.Server.State == ServerState.Crashed && _app.Server.LastError is { } se ? " · " + se : "");   // why it stopped
 
         var first = loaded.FirstOrDefault();
         _facts["model"].Text = first == null ? Loc.T("tray.noModel") : loaded.Count > 1 ? $"{first.Id} +{loaded.Count - 1}" : first.Id;

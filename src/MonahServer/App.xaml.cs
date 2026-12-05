@@ -56,6 +56,13 @@ public partial class App : Application
 
     async Task LaunchAsync()
     {
+        // Started by an installer with RedirectionGuard on (it breaks llama-server and notifications):
+        // start again through Explorer before taking the single-instance lock, and leave.
+        if (RedirectionGuard.RelaunchWithoutGuard())
+        {
+            Exit();
+            return;
+        }
         _mutex = new Mutex(true, "MonahServer.SingleInstance", out bool first);
         if (!first)
         {
@@ -69,6 +76,8 @@ public partial class App : Application
         Backup.MigrateV1();
         Loc.Load(cfg.Appearance.Language);
         AppLog.Info("app", $"Monah Server {Version} starting");
+        if (RedirectionGuard.IsEnforced())
+            AppLog.Warn("app", "Windows RedirectionGuard is on for this process; llama-server gets its own Hugging Face cache folder so it still starts.");
         AppLog.PruneFiles(cfg.Data.LogRetentionDays);
         UsersStore.Load();
         UsageDb.Init();

@@ -386,6 +386,9 @@ public sealed partial class UpdatesConfig
     public bool AutoCheck { get; set; } = true;
     /// <summary>Hours between update checks.</summary>
     public int CheckIntervalHours { get; set; } = 12;
+    /// <summary>Minutes between quick checks for a new Monah Server release (0 = off). A new release then installs
+    /// within minutes of being published (with AutoInstallApp), instead of at the next full check.</summary>
+    public int WatchMinutes { get; set; } = 5;
     /// <summary>"stable" (releases) or "beta" (pre-releases too) for app updates.</summary>
     public string Channel { get; set; } = "stable";
     /// <summary>Install app updates automatically when no request is running (the app restarts by itself).</summary>

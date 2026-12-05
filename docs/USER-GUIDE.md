@@ -449,9 +449,11 @@ Under **Look**:
 **Help & About → Updates** lists Monah Server, llama.cpp, ffmpeg, the NVIDIA driver, ComfyUI Desktop and the speech
 runtime with their installed and newest versions.
 
-- Monah Server checks at startup and every **Check every (hours)**. With **Install app updates automatically**, new
-  versions from the release feed are downloaded, checked against their SHA-256 and installed while the app is idle;
-  the app restarts by itself. While an app update installs, the window is blurred and a card with the 72Nation
+- Monah Server checks at startup and every **Check every (hours)**, and in between looks for a new release every
+  **Watch for new releases every (minutes)** (5 by default; 0 turns it off). With **Install app updates
+  automatically**, a new version installs within minutes of being published: it is downloaded, checked against their SHA-256 and installed while the app is idle;
+  the app restarts by itself. If requests are running, it waits until they finish (**Only when idle**) and tries
+  again at the next watch. While an app update installs, the window is blurred and a card with the 72Nation
   logo shows the stage, a live progress bar, the size and the speed. If the download is interrupted, it resumes
   where it stopped; if the app closes mid-update, it finishes the update at the next start.
 - **Update llama.cpp automatically** installs the newest official build for your GPU (**llama.cpp build**:

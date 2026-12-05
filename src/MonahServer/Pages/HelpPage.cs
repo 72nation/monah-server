@@ -193,6 +193,8 @@ public sealed class HelpPage : UserControl
         ToggleSwitch Tog(bool v, Action<bool> set) => Ui.Toggle(v, b => { set(b); ConfigStore.Save(); });
         var interval = Ui.Number(Cfg.CheckIntervalHours, 1, 720);
         interval.ValueChanged += (_, _) => { if (!double.IsNaN(interval.Value)) { Cfg.CheckIntervalHours = (int)interval.Value; ConfigStore.Save(); } };
+        var watch = Ui.Number(Cfg.WatchMinutes, 0, 1440);
+        watch.ValueChanged += (_, _) => { if (!double.IsNaN(watch.Value)) { Cfg.WatchMinutes = (int)watch.Value; ConfigStore.Save(); } };
         var channel = Ui.Combo(new[] { ("stable", Loc.T("upd.stable")), ("beta", Loc.T("upd.beta")) }, Cfg.Channel);
         channel.SelectionChanged += (_, _) => { Cfg.Channel = Ui.ComboValue(channel); ConfigStore.Save(); };
         var variant = Ui.Combo(new[] { ("auto", Loc.T("upd.variantAuto")), ("cuda-13.5", "CUDA 13.5 (NVIDIA, driver 580+)"), ("cuda-12.4", "CUDA 12.4 (NVIDIA, older drivers)"), ("vulkan", "Vulkan (AMD, Intel, NVIDIA)"), ("cpu", "CPU") }, Cfg.LlamaVariant);
@@ -203,6 +205,7 @@ public sealed class HelpPage : UserControl
             Ui.SettingRow(Loc.T("upd.autoCheck"), Loc.T("upd.autoCheckDesc"), Tog(Cfg.AutoCheck, b => Cfg.AutoCheck = b)),
             Ui.Field(Loc.T("upd.interval"), interval),
             Ui.SettingRow(Loc.T("upd.autoApp"), Loc.T("upd.autoAppDesc"), Tog(Cfg.AutoInstallApp, b => Cfg.AutoInstallApp = b)),
+            Ui.Field(Loc.T("upd.watch"), watch, Loc.T("upd.watchHelp")),
             Ui.Field(Loc.T("upd.channel"), channel),
             Ui.SettingRow(Loc.T("upd.autoLlama"), Loc.T("upd.autoLlamaDesc"), Tog(Cfg.AutoUpdateLlama, b => Cfg.AutoUpdateLlama = b)),
             Ui.Field(Loc.T("upd.variant"), variant, Loc.T("upd.variantHelp")),

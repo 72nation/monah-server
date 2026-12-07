@@ -50,7 +50,7 @@ powershell -File tools\release.ps1        # version from the csproj -> build, do
 python tools\gen-docs.py                  # regenerate docs/CODE-REFERENCE.md and docs/CONFIG.md
 python tools\gen-option-strings.py        # regenerate opt.* strings in en.json from Services/ModelOptions.cs
 powershell -File tools\setup-dev.ps1     # once per clone: git hooks (Conventional Commits, version check + build before push)
-python toolsersion.py plan             # what the next release would be (see Releases and versions)
+python tools/version.py plan             # what the next release would be (see Releases and versions)
 powershell -File tools\downloads.ps1     # release download counts from GitHub
 ```
 

@@ -76,6 +76,8 @@ There is no automated test project. Each change is verified end to end:
      interface sizes of 80% and 115%.
 6. **Docs:** `python tools\gen-docs.py`, then update PAGES, USER-GUIDE, API and CHANGELOG as needed.
 
+After building, run `pwsh -NoProfile -File tools/test-placement.ps1` with PowerShell 7.6 or newer. It exercises the compiled planner with synthetic device lists, reserves, manual settings and fallback cases. For a live test use an isolated router and a local GGUF, verify generated device choices and memory use during generation, then confirm the saved INI hash is unchanged.
+
 ## Localization
 
 - Strings live in `src/MonahServer/Assets/i18n/<code>.json`: flat keys, `//` comments allowed, `{0}` placeholders.

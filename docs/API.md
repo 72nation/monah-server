@@ -3,6 +3,8 @@
 Monah Server exposes llama.cpp's OpenAI-compatible API through its own gateway, which adds API keys, limits and
 usage accounting. Any OpenAI-compatible client works: set the base URL and the API key.
 
+Automatic GPU placement is a server setting. Clients continue to use the same model IDs, authentication and request fields. No device argument is required.
+
 | | Default |
 |---|---|
 | Local | `http://127.0.0.1:8504/v1` |

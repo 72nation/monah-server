@@ -502,7 +502,7 @@ public static class UpdateService
 
             if (wasRunning || !hadOld)
             {
-                server.Start();
+                await server.StartAsync();
                 var until = DateTime.UtcNow.AddSeconds(90);
                 while (DateTime.UtcNow < until && server.State is ServerState.Starting) await Task.Delay(1000, ct);
                 await Task.Delay(5000, ct);
@@ -513,7 +513,7 @@ public static class UpdateService
                     await Task.Delay(1500, ct);
                     Directory.Move(LlamaDir, LlamaDir.TrimEnd('\\') + ".failed-" + l.tag);
                     Directory.Move(backup, LlamaDir);
-                    server.Start();
+                    await server.StartAsync();
                     throw new InvalidOperationException(Loc.F("upd.rolledBack", l.tag));
                 }
             }

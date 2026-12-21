@@ -79,6 +79,8 @@ Any exception in steps 1–14 is written to `logs\crash.log` and the daily log.
   - a `System.Threading.Timer` samples CPU, RAM, network and disks;
   - a long-running `nvidia-smi -lms` process streams GPU lines;
   - it raises `Sampled` once per interval.
+- **GpuPlacement** probes the configured llama-server with `--list-devices` outside the UI thread. It only combines GPUs within one backend and preserves device-specific margins when sorting. ServerManager serializes writes to `config/router.runtime.ini` and replaces the file atomically. The router uses this copy while automatic placement is enabled. Cold loads update only the requested model. Explicit reloads rebuild from the saved INI. A failed probe leaves selection to the backend.
+- **ComfyGpu** uses a process-local CUDA UUID only for eligible NVIDIA Desktop launches. It does not change system environment variables or Desktop settings.
 - **ServerManager** reads llama-server's stdout and stderr asynchronously into `AppLog.Server`.
 - **UsageDb** writes on a background queue (SQLite WAL), so the gateway never waits for disk.
 - **HuggingFace** downloads run as tasks with progress events.

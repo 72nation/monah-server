@@ -107,7 +107,7 @@ public partial class App : Application
         _poll.Start();
 
         await GatewayHost.StartAsync();
-        if (cfg.General.StartServerOnLaunch) Server.Start();
+        if (cfg.General.StartServerOnLaunch) await Server.StartAsync();
         if (UsersStore.All.Count == 0) AppLog.Warn("users", "No API users yet: create one in API Users, or nobody can call the server.");
 
         bool tray = Environment.GetCommandLineArgs().Any(a => a.Equals("--tray", StringComparison.OrdinalIgnoreCase));
@@ -198,7 +198,7 @@ public partial class App : Application
             new() { Text = $"{Loc.T("tray.server")}: {StatusText}", Enabled = false },
             new() { Text = $"{Loc.T("tray.gateway")}: {(GatewayHost.Running ? ":" + ConfigStore.Current.Network.Port : Loc.T("state.stopped"))}", Enabled = false },
             TrayMenuItem.Sep,
-            new() { Text = Loc.T("server.start"), Enabled = !running, Click = () => Server.Start() },
+            new() { Text = Loc.T("server.start"), Enabled = !running, Click = () => _ = Server.StartAsync() },
             new() { Text = Loc.T("server.restart"), Enabled = running, Click = () => _ = Server.RestartAsync() },
             new() { Text = Loc.T("server.stop"), Enabled = running, Click = () => _ = Server.StopAsync() },
             TrayMenuItem.Sep,

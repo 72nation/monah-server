@@ -117,7 +117,7 @@ public static class ModelOptions
     public static string Canonical(string key) => key switch
     {
         "m" => "model", "ctx-size" => "c", "np" => "parallel", "ctk" => "cache-type-k", "ctv" => "cache-type-v", "fa" => "flash-attn",
-        "ngl" or "gpu-layers" => "n-gpu-layers", "ts" => "tensor-split", "sm" => "split-mode", "mg" => "main-gpu", "t" => "threads",
+        "fitt" => "fit-target", "ngl" or "gpu-layers" => "n-gpu-layers", "ts" => "tensor-split", "sm" => "split-mode", "mg" => "main-gpu", "t" => "threads",
         "tb" => "threads-batch", "b" => "batch-size", "ub" => "ubatch-size", "ot" => "override-tensor", "dev" => "device", "temperature" => "temp",
         "n" => "n-predict", "s" => "seed", "md" => "model-draft", "ncmoe" => "n-cpu-moe", "cmoe" => "cpu-moe", "kvu" => "kv-unified", "lzm" => "lazy-mode",
         "ctxcp" => "ctx-checkpoints", "rea" => "reasoning", "a" => "alias", "lm" => "load-mode", "draft-max" => "spec-draft-n-max", "draft-min" => "spec-draft-n-min",

@@ -8,7 +8,7 @@ using MonahServer.Core;
 namespace MonahServer.Services.Comfy;
 
 /// <summary>What was found about ComfyUI Desktop on this PC.</summary>
-public sealed record ComfyInstall(string? ExePath, string? BasePath, string? LaunchArgs, int? Port, int? Pid);
+public sealed record ComfyInstall(string? ExePath, string? BasePath, string? LaunchArgs, int? Port, int? Pid, bool NvidiaDesktop = false);
 
 /// <summary>A template from the ComfyUI install's template library.</summary>
 public sealed record ComfyTemplate(string Name, string Title, string Category, string MediaType, string Description, string[] Tags, string[] Models, long Size, int InputImages, bool Api)
@@ -83,6 +83,7 @@ public static class ComfyService
         }.FirstOrDefault(File.Exists);
 
         string? basePath = null, args = null;
+        bool nvidia = false;
         try
         {
             var inst = Path.Combine(AppData, "Comfy Desktop", "installations.json");
@@ -90,6 +91,8 @@ public static class ComfyService
             {
                 basePath = first["installPath"]?.ToString();
                 args = first["launchArgs"]?.ToString();
+                nvidia = first["variant"]?.ToString() == "win-nvidia" && Directory.Exists(basePath)
+                    && arr.Count(x => !string.IsNullOrWhiteSpace(x?["installPath"]?.ToString())) == 1;
             }
             var legacy = Path.Combine(AppData, "ComfyUI", "config.json");
             if (basePath == null && File.Exists(legacy)) basePath = JsonNode.Parse(File.ReadAllText(legacy))?["basePath"]?.ToString();
@@ -111,7 +114,7 @@ public static class ComfyService
                 }
         }
         catch (Exception ex) { AppLog.Debug("comfy", "port-locks: " + ex.Message); }
-        return new ComfyInstall(exe, basePath, args, port, pid);
+        return new ComfyInstall(exe, basePath, args, port, pid, nvidia);
     }
 
     static bool Alive(int pid)
@@ -154,7 +157,7 @@ public static class ComfyService
     }
 
     /// <summary>Makes sure ComfyUI is reachable, starting ComfyUI Desktop if allowed. Returns its address.</summary>
-    public static async Task<string> EnsureRunningAsync(CancellationToken ct)
+    public static async Task<string> EnsureRunningAsync(CancellationToken ct, string? workflow = null)
     {
         var url = BaseUrl;
         if (await IsUpAsync(url)) return url;
@@ -170,7 +173,18 @@ public static class ComfyService
             AppLog.Info("comfy", $"Starting ComfyUI Desktop: {inst.ExePath}");
             Activity = Loc.T("comfy.starting");
             Changed?.Invoke();
-            Process.Start(new ProcessStartInfo(inst.ExePath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(inst.ExePath)! });
+            var start = new ProcessStartInfo(inst.ExePath) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(inst.ExePath)! };
+            if (ConfigStore.Current.Hardware.AutoGpuPlacement && Cfg.AutoDetect && inst.NvidiaDesktop && inst.Pid == null
+                && string.IsNullOrWhiteSpace(Cfg.DesktopExe) && Uri.TryCreate(url, UriKind.Absolute, out var endpoint)
+                && endpoint.IsLoopback && ComfyGpu.CanSelect(inst.LaunchArgs)
+                && await ComfyGpu.SelectAsync(workflow, ct) is string uuid)
+            {
+                start.UseShellExecute = false;
+                start.Environment["CUDA_VISIBLE_DEVICES"] = uuid;
+                AppLog.Info("comfy", "Selected a CUDA device for this Desktop session");
+            }
+            ct.ThrowIfCancellationRequested();
+            Process.Start(start)?.Dispose();
             var until = DateTime.UtcNow.AddSeconds(Math.Max(20, Cfg.LaunchTimeoutSeconds));
             while (DateTime.UtcNow < until)
             {
@@ -378,7 +392,7 @@ public static class ComfyService
     /// <summary>Runs a served workflow and returns the files it produced. VRAM is arranged by the resource manager first.</summary>
     public static async Task<List<ComfyOutput>> RunAsync(ComfyWorkflowConfig w, ComfyRequest req, CancellationToken ct)
     {
-        var url = await EnsureRunningAsync(ct);
+        var url = await EnsureRunningAsync(ct, w.Id);
         var wf = await LoadWorkflowAsync(w, ct);
         var info = await ObjectInfoAsync(ct);
         JsonObject api;

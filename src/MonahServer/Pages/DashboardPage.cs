@@ -194,7 +194,7 @@ public sealed class DashboardPage : UserControl
         _heroState.Foreground = Ui.B(s switch { ServerState.Running => "AppSuccess", ServerState.Crashed => "AppDanger", ServerState.Stopped => "AppTextMuted", _ => "AppWarning" });
         _heroButtons.Children.Clear();
         bool running = s is ServerState.Running or ServerState.Starting;
-        if (!running) _heroButtons.Children.Add(Ui.Btn(Loc.T("server.start"), "", () => _app.Server.Start(), true));
+        if (!running) _heroButtons.Children.Add(Ui.Btn(Loc.T("server.start"), "", () => _ = _app.Server.StartAsync(), true));
         else
         {
             _heroButtons.Children.Add(Ui.Btn(Loc.T("server.restart"), "", () => _ = _app.Server.RestartAsync()));

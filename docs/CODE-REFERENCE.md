@@ -10,8 +10,8 @@ Regenerate after code changes. For how the parts fit together, see [ARCHITECTURE
 - **Core/**: [AppConfig.cs](#appconfigcs), [AppLog.cs](#applogcs), [Backup.cs](#backupcs), [Branding.cs](#brandingcs), [Fmt.cs](#fmtcs), [JsonNum.cs](#jsonnumcs), [Loc.cs](#loccs), [Net.cs](#netcs), [Notifier.cs](#notifiercs), [Paths.cs](#pathscs), [RedirectionGuard.cs](#redirectionguardcs), [ThemeService.cs](#themeservicecs)
 - **Gateway/**: [GatewayHost.cs](#gatewayhostcs), [UsageDb.cs](#usagedbcs), [UsersStore.cs](#usersstorecs)
 - **Pages/**: [AgentsPage.cs](#agentspagecs), [DashboardPage.cs](#dashboardpagecs), [HelpPage.cs](#helppagecs), [HubPage.cs](#hubpagecs), [IntegrationsPage.cs](#integrationspagecs), [LogsPage.cs](#logspagecs), [ModelEditorPage.cs](#modeleditorpagecs), [ModelsPage.cs](#modelspagecs), [PlaygroundPage.cs](#playgroundpagecs), [ResourcesPage.cs](#resourcespagecs), [SettingsPage.cs](#settingspagecs), [UsagePage.cs](#usagepagecs), [UsersPage.cs](#userspagecs), [WorkflowsPage.cs](#workflowspagecs)
-- **Services/**: [AgentConfigurator.cs](#agentconfiguratorcs), [Autostart.cs](#autostartcs), [GeneratedFiles.cs](#generatedfilescs), [GgufReader.cs](#ggufreadercs), [Hardware.cs](#hardwarecs), [HuggingFace.cs](#huggingfacecs), [Integrations.cs](#integrationscs), [JobObject.cs](#jobobjectcs), [ModelCaps.cs](#modelcapscs), [ModelFactory.cs](#modelfactorycs), [ModelOptions.cs](#modeloptionscs), [PresetStore.cs](#presetstorecs), [ResourceManager.cs](#resourcemanagercs), [RouterClient.cs](#routerclientcs), [ServerManager.cs](#servermanagercs), [SystemMonitor.cs](#systemmonitorcs), [TrayIcon.cs](#trayiconcs), [UpdateService.cs](#updateservicecs)
-- **Services/Comfy/**: [ComfyGraph.cs](#comfygraphcs), [ComfyService.cs](#comfyservicecs)
+- **Services/**: [AgentConfigurator.cs](#agentconfiguratorcs), [Autostart.cs](#autostartcs), [GeneratedFiles.cs](#generatedfilescs), [GgufReader.cs](#ggufreadercs), [GpuPlacement.cs](#gpuplacementcs), [Hardware.cs](#hardwarecs), [HuggingFace.cs](#huggingfacecs), [Integrations.cs](#integrationscs), [JobObject.cs](#jobobjectcs), [ModelCaps.cs](#modelcapscs), [ModelFactory.cs](#modelfactorycs), [ModelOptions.cs](#modeloptionscs), [PresetStore.cs](#presetstorecs), [ResourceManager.cs](#resourcemanagercs), [RouterClient.cs](#routerclientcs), [ServerManager.cs](#servermanagercs), [SystemMonitor.cs](#systemmonitorcs), [TrayIcon.cs](#trayiconcs), [UpdateService.cs](#updateservicecs)
+- **Services/Comfy/**: [ComfyGpu.cs](#comfygpucs), [ComfyGraph.cs](#comfygraphcs), [ComfyService.cs](#comfyservicecs)
 - **Services/Speech/**: [Audio.cs](#audiocs), [SpeechCatalog.cs](#speechcatalogcs), [SpeechModelInfo.cs](#speechmodelinfocs), [SpeechService.cs](#speechservicecs)
 
 ## ./
@@ -229,7 +229,7 @@ Scales its single child like browser zoom: the child is laid out in (available s
 
 ### AppConfig.cs
 
-`src/MonahServer/Core/AppConfig.cs` · 560 lines
+`src/MonahServer/Core/AppConfig.cs` · 562 lines
 
 #### class `AppConfig`
 
@@ -308,6 +308,7 @@ The public gateway that clients connect to (Settings → Network and security).
 
 Hardware alerts. GPU placement (devices, tensor split, threads) lives in models.ini's [*] section.
 
+- `public bool AutoGpuPlacement`: Automatically place models on suitable GPUs and select a free GPU when launching local ComfyUI Desktop.
 - `public string FitTargetMiB`: Default free VRAM per GPU in MiB for auto-fit (fit-target), one value per device.
 - `public int GpuTempWarnC`: Notify when a GPU reaches this temperature (°C).
 - `public int VramWarnPercent`: Notify when a GPU's memory use reaches this percentage.
@@ -901,7 +902,7 @@ Smart memory management: live VRAM per GPU, every model and workload (llama.cpp,
 
 ### SettingsPage.cs
 
-`src/MonahServer/Pages/SettingsPage.cs` · 485 lines
+`src/MonahServer/Pages/SettingsPage.cs` · 486 lines
 
 #### class `SettingsPage`
 
@@ -1011,6 +1012,23 @@ Minimal GGUF v2/v3 metadata reader (header key/values only, arrays summarized).
 - `public static GgufInfo Read(string path)`
 - `public static Dictionary<string, object> ReadMeta(Stream stream)`: Reads the header key/values from a stream that may hold only the start of the file (for example a ranged download). Throws `EndOfStreamException` when the stream ends inside the header.
 - `public static GgufInfo Info(Dictionary<string, object> meta, string path, long fileBytes, bool local = false)`: Builds the summary from header values. `local` also sums the sizes of the other shards next to `path`.
+
+### GpuPlacement.cs
+
+`src/MonahServer/Services/GpuPlacement.cs` · 153 lines
+
+#### record `InferenceDevice`
+
+Device IDs and memory as reported by this exact llama.cpp backend, including visibility masks.
+
+#### class `GpuPlacement`
+
+Plans model placement at startup, on reload and before cold loads. Never edits the user's INI.
+
+- `internal static List<InferenceDevice> Parse(string output)`
+- `internal static async Task<List<InferenceDevice>> ProbeAsync(string exe)`
+- `internal static bool Apply(ModelPreset model, ModelPreset globals, IReadOnlyList<InferenceDevice> devices,`
+- `internal static async Task<bool> WriteAsync(string exe, string source, string destination, int reserve,`
 
 ### Hardware.cs
 
@@ -1293,7 +1311,7 @@ Thrown when a request waited too long for memory or its turn (the gateway answer
 
 ### RouterClient.cs
 
-`src/MonahServer/Services/RouterClient.cs` · 128 lines
+`src/MonahServer/Services/RouterClient.cs` · 141 lines
 
 #### record `RouterModel`
 
@@ -1312,7 +1330,7 @@ Talks to the loopback llama-server router with the internal key.
 
 ### ServerManager.cs
 
-`src/MonahServer/Services/ServerManager.cs` · 218 lines
+`src/MonahServer/Services/ServerManager.cs` · 275 lines
 
 #### enum `ServerState`
 
@@ -1324,7 +1342,8 @@ Starts and supervises llama-server in router mode on a loopback port. Only the g
 - `public int? Pid`
 - `public string InternalBase`
 - `public event Action? StateChanged`
-- `public void Start()`
+- `internal async Task<bool> RefreshPlacementAsync(string? coldModel = null)`
+- `public async Task StartAsync()`
 - `public async Task StopAsync()`
 - `public async Task RestartAsync()`
 - `public void Dispose()`
@@ -1438,6 +1457,18 @@ Keeps Monah Server and its components current: App: GitHub releases of Updates.A
 
 ## Services/Comfy/
 
+### ComfyGpu.cs
+
+`src/MonahServer/Services/Comfy/ComfyGpu.cs` · 57 lines
+
+#### class `ComfyGpu`
+
+One process-local CUDA selection for a new ComfyUI Desktop session.
+
+- `internal static bool CanSelect(string? args)`
+- `internal static string? Choose(string output, double requiredMiB)`
+- `internal static async Task<string?> SelectAsync(string? workflow, CancellationToken ct)`
+
 ### ComfyGraph.cs
 
 `src/MonahServer/Services/Comfy/ComfyGraph.cs` · 359 lines
@@ -1480,7 +1511,7 @@ Converts ComfyUI workflows to API format (the JSON /prompt accepts) and finds th
 
 ### ComfyService.cs
 
-`src/MonahServer/Services/Comfy/ComfyService.cs` · 591 lines
+`src/MonahServer/Services/Comfy/ComfyService.cs` · 605 lines
 
 #### record `ComfyInstall`
 
@@ -1520,7 +1551,7 @@ ComfyUI Desktop integration: finds the installed app and the port it runs on, st
 - `public static ComfyInstall Detect()`: Finds ComfyUI Desktop: its executable, the ComfyUI folder, launch arguments and the port it currently runs on.
 - `public static async Task<bool> IsUpAsync(string? url = null)`: True when ComfyUI answers /system_stats.
 - `public static async Task<JsonNode?> StatsAsync()`: ComfyUI's /system_stats (version, devices), or null when it is not running.
-- `public static async Task<string> EnsureRunningAsync(CancellationToken ct)`: Makes sure ComfyUI is reachable, starting ComfyUI Desktop if allowed. Returns its address.
+- `public static async Task<string> EnsureRunningAsync(CancellationToken ct, string? workflow = null)`: Makes sure ComfyUI is reachable, starting ComfyUI Desktop if allowed. Returns its address.
 - `public static async Task<JsonObject> ObjectInfoAsync(CancellationToken ct, bool refresh = false)`: GET /object_info (all node definitions), cached for 10 minutes.
 - `public static async Task<List<ComfyTemplate>> TemplatesAsync(CancellationToken ct, bool refresh = false)`: The local template library (GET /templates/index.json), cached for 30 minutes. API (paid) templates are marked.
 - `public static async Task<JsonObject> LoadWorkflowAsync(ComfyWorkflowConfig w, CancellationToken ct)`: The workflow JSON of a served model (template or file), as stored.

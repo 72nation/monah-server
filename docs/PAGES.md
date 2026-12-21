@@ -736,6 +736,7 @@ Filters AdaptiveGrid 200/4. Header actions wrap under 720 px.
 
 ### Hardware
 
+- **Automatic GPU placement** in Settings → Hardware is on by default. Restart the model server after changing it. Manual placement takes precedence. The switch also controls GPU selection when Monah starts a supported local ComfyUI Desktop session.
 - **GPUs**: one line per GPU from `SystemMonitor.Gpus` (`CUDAn · name · N GB`) or **No NVIDIA GPU found…**; **Devices**, **Free VRAM per GPU (MiB)**, **Tensor split** (text).
 - **CPU**: `CpuName · N threads · N GB RAM`; **CPU threads** (−1 = automatic).
 - **Alerts and monitoring**: **GPU temperature alert (°C)** (50–110, `Hardware.GpuTempWarnC`), **VRAM alert (%)** (50–100, `Hardware.VramWarnPercent`), **Sample every (ms)** (250–10000, step 250, `Monitoring.SampleIntervalMs`, restart), **Chart history (minutes)** (1–120, `Monitoring.HistoryMinutes`, restart).

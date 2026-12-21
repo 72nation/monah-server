@@ -73,6 +73,7 @@ Type `int`.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| `autoGpuPlacement` | `bool` | `true` | Automatically place models on suitable GPUs and select a free GPU when launching local ComfyUI Desktop. |
 | `fitTargetMiB` | `string` | `"1024,768"` | Default free VRAM per GPU in MiB for auto-fit (fit-target), one value per device. |
 | `gpuTempWarnC` | `int` | `84` | Notify when a GPU reaches this temperature (°C). |
 | `vramWarnPercent` | `int` | `98` | Notify when a GPU's memory use reaches this percentage. |

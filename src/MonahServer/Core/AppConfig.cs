@@ -128,6 +128,8 @@ public sealed partial class NetworkConfig
 /// <summary>Hardware alerts. GPU placement (devices, tensor split, threads) lives in models.ini's [*] section.</summary>
 public sealed partial class HardwareConfig
 {
+    /// <summary>Automatically place models on suitable GPUs and select a free GPU when launching local ComfyUI Desktop.</summary>
+    public bool AutoGpuPlacement { get; set; } = true;
     /// <summary>Default free VRAM per GPU in MiB for auto-fit (fit-target), one value per device.</summary>
     public string FitTargetMiB { get; set; } = "1024,768";
     /// <summary>Notify when a GPU reaches this temperature (°C).</summary>

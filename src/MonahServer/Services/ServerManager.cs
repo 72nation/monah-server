@@ -51,11 +51,46 @@ public sealed class ServerManager : IDisposable
         if (s == ServerState.Crashed) Notifier.Event("server.crashed", "Server crashed", LastError ?? "llama-server exited unexpectedly.");
     }
 
+    readonly SemaphoreSlim _placementLock = new(1, 1);
+    string? _runtimePreset;
+    int _generation;
+
+    // Refresh the router's copy even when no device fits or the probe fails, so edits still reach llama.cpp.
+    internal async Task<bool> RefreshPlacementAsync(string? coldModel = null)
+    {
+        await _placementLock.WaitAsync();
+        try
+        {
+            if (_runtimePreset is not string dest) return false;
+            var cfg = ConfigStore.Current;
+            string source = cfg.Server.PresetPath;
+            try
+            {
+                return await Task.Run(() => GpuPlacement.WriteAsync(cfg.Server.LlamaServerPath, source, dest,
+                    Math.Max(cfg.Resources.ReserveMiB, cfg.Server.ModelsMemoryMarginMiB),
+                    msg => AppLog.Info("placement", msg), coldModel));
+            }
+            catch (Exception ex)
+            {
+                if (coldModel != null)
+                {
+                    AppLog.Warn("placement", $"Keeping current plan ({ex.GetType().Name})");
+                    return false;
+                }
+                AppLog.Warn("placement", $"Using original presets ({ex.GetType().Name})");
+                File.Copy(source, dest + ".tmp", true);
+                File.Move(dest + ".tmp", dest, true);
+                return true;
+            }
+        }
+        finally { _placementLock.Release(); }
+    }
+
     string BuildArgs()
     {
         var s = ConfigStore.Current.Server;
         var sb = new StringBuilder();
-        sb.Append($"--models-preset \"{s.PresetPath}\" ");
+        sb.Append($"--models-preset \"{_runtimePreset ?? s.PresetPath}\" ");
         sb.Append($"--models-max {Math.Max(1, s.ModelsMax)} ");
         if (s.IdleUnloadSeconds > 0) sb.Append($"--sleep-idle-seconds {s.IdleUnloadSeconds} ");
         if (s.ModelsMemoryMarginMiB > 0) sb.Append($"--models-memory-margin {s.ModelsMemoryMarginMiB} ");
@@ -69,10 +104,10 @@ public sealed class ServerManager : IDisposable
         return sb.ToString().Trim();
     }
 
-    public void Start()
+    public async Task StartAsync()
     {
         _restartCts?.Cancel();      // a start replaces any automatic restart still waiting
-        if (_proc is { HasExited: false }) return;
+        if (State == ServerState.Starting || _proc is { HasExited: false }) return;
         _lastErrorLine = null;
         var s = ConfigStore.Current.Server;
         LastError = null;
@@ -90,8 +125,29 @@ public sealed class ServerManager : IDisposable
         }
 
         _stopping = false;
-        InternalKey = Secrets.NewInternalKey();
-        File.WriteAllText(KeyFile, InternalKey);
+        int generation = Interlocked.Increment(ref _generation);
+        SetState(ServerState.Starting);
+        _runtimePreset = null;
+        string runtime = Path.Combine(Paths.ConfigDir, "router.runtime.ini");
+        if (ConfigStore.Current.Hardware.AutoGpuPlacement && string.IsNullOrWhiteSpace(s.ExtraArgs)
+            && !string.Equals(s.PresetPath, runtime, StringComparison.OrdinalIgnoreCase))
+        {
+            _runtimePreset = runtime;
+            try { await RefreshPlacementAsync(); }
+            catch (Exception ex)
+            {
+                if (generation != _generation) return;
+                _runtimePreset = null;
+                AppLog.Warn("placement", $"Runtime copy unavailable ({ex.GetType().Name})");
+            }
+            if (generation != _generation) return;
+        }
+        try
+        {
+            InternalKey = Secrets.NewInternalKey();
+            File.WriteAllText(KeyFile, InternalKey);
+        }
+        catch (Exception ex) { Fail(ex.Message); return; }
         var args = BuildArgs();
         LastCommandLine = $"\"{s.LlamaServerPath}\" {args}";
         AppLog.Info("server", "Starting: llama-server " + args);
@@ -120,7 +176,6 @@ public sealed class ServerManager : IDisposable
             p.BeginErrorReadLine();
             _proc = p;
             StartedAt = DateTime.Now;
-            SetState(ServerState.Starting);
             _healthCts?.Cancel();
             _healthCts = new CancellationTokenSource();
             _ = WaitHealthyAsync(_healthCts.Token);
@@ -187,11 +242,12 @@ public sealed class ServerManager : IDisposable
         _restarts.Add(DateTime.Now);
         AppLog.Warn("server", "Restarting in 5 s…");
         var cts = _restartCts = new CancellationTokenSource();
-        Task.Delay(5000, cts.Token).ContinueWith(t => { if (!t.IsCanceled && !_stopping) Start(); });
+        Task.Delay(5000, cts.Token).ContinueWith(t => { if (!t.IsCanceled && !_stopping) _ = StartAsync(); });
     }
 
     public async Task StopAsync()
     {
+        Interlocked.Increment(ref _generation);
         _stopping = true;
         _healthCts?.Cancel();
         var p = _proc;
@@ -206,11 +262,12 @@ public sealed class ServerManager : IDisposable
     {
         await StopAsync();
         await Task.Delay(1200);
-        Start();
+        await StartAsync();
     }
 
     public void Dispose()
     {
+        Interlocked.Increment(ref _generation);
         _stopping = true;
         try { if (_proc is { HasExited: false }) _proc.Kill(true); } catch { }
         _job.Dispose();

@@ -32,6 +32,7 @@ public sealed class RouterClient
         if (_server.State != ServerState.Running) return list;
         try
         {
+            if (reload) await _server.RefreshPlacementAsync();
             using var resp = await _http.SendAsync(Req(HttpMethod.Get, reload ? "/models?reload=1" : "/models"));
             if (!resp.IsSuccessStatusCode) return list;
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
@@ -60,7 +61,19 @@ public sealed class RouterClient
         return list;
     }
 
-    public async Task<(bool ok, string message)> LoadAsync(string id) => await Post("/models/load", id);
+    public async Task<(bool ok, string message)> LoadAsync(string id)
+    {
+        if (await _server.RefreshPlacementAsync(id))
+        {
+            try
+            {
+                using var reload = await _http.SendAsync(Req(HttpMethod.Get, "/models?reload=1"));
+                if (!reload.IsSuccessStatusCode) AppLog.Warn("placement", $"Router reload returned {(int)reload.StatusCode}");
+            }
+            catch (Exception ex) { AppLog.Warn("placement", $"Router reload failed ({ex.GetType().Name})"); }
+        }
+        return await Post("/models/load", id);
+    }
     public async Task<(bool ok, string message)> UnloadAsync(string id) => await Post("/models/unload", id);
 
     async Task<(bool, string)> Post(string path, string id)

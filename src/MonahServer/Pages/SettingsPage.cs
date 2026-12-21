@@ -310,6 +310,7 @@ public sealed class SettingsPage : UserControl
         var gpus = App.Current.Monitor.Gpus;
         g.Children.Add(Group(Loc.T("settings.gpus"),
             gpus.Count == 0 ? Ui.Muted(Loc.T("dash.noGpu")) : Ui.Col(6, gpus.Select(x => (UIElement)Ui.Text($"CUDA{x.Index} · {x.Name} · {x.MemTotalMiB / 1024:0} GB", 13)).ToArray()),
+            R("autoGpuPlacement", Bool(h.AutoGpuPlacement, v => h.AutoGpuPlacement = v, true), ""),
             R("devices", Str(glob.Get("device") ?? "", v => SetGlobal("device", v), false, "CUDA0,CUDA1"), ""),
             R("fitTarget", Str(glob.Get("fit-target") ?? h.FitTargetMiB, v => { h.FitTargetMiB = v; SetGlobal("fit-target", v); }, false, "1024,768"), ""),
             R("tensorSplit", Str(glob.Get("tensor-split") ?? "", v => SetGlobal("tensor-split", v), false, "24,10"), "")));

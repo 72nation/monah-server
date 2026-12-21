@@ -3,6 +3,11 @@
 Monah Server follows [semantic versioning](https://semver.org). The version is set once, in
 `src/MonahServer/MonahServer.csproj` (`<Version>`); the app, the installer and the update check read it from there.
 
+## 1.2.0 (2026-12-21)
+
+### Features
+- Place models and local ComfyUI sessions on available GPUs ([01dac0c](https://github.com/72nation/monah-server/commit/01dac0c6c17359e761b7d0d9ba926123eec0a3eb))
+
 ## Unreleased
 
 - Monah can choose GPUs for local models and new NVIDIA ComfyUI Desktop sessions. Settings → Hardware controls automatic placement.

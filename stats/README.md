@@ -1,6 +1,6 @@
 # Monah Server downloads
 
-Updated 2026-12-27 (UTC). Stars: 0 · Forks: 0 · Watchers: 0
+Updated 2026-12-28 (UTC). Stars: 0 · Forks: 0 · Watchers: 0
 
 **Total installer downloads: 28**
 
@@ -39,3 +39,4 @@ Updated 2026-12-27 (UTC). Stars: 0 · Forks: 0 · Watchers: 0
 | 2026-12-25 | 25 | 0 |
 | 2026-12-26 | 28 | 3 |
 | 2026-12-27 | 28 | 0 |
+| 2026-12-28 | 28 | 0 |
